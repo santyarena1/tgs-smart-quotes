@@ -439,6 +439,18 @@ model AcustockProduct {
   heightCm       Float?
   tags           String[]
   lastSyncedAt   DateTime
+  /// Costo real de AcuStock con IVA (centavos). priceCents es la VENTA web; null = todavía sin costo leído.
+  costCents      BigInt?
+  /// Costo real sin IVA (centavos).
+  costNetCents   BigInt?
+  /// propio | reposicion | kit | sin_costo
+  costOrigin     String?
+  /// IVA del producto en AcuStock (1050 = 10,5 %).
+  ivaBps         Int?
+  /// Stock en los locales (sin el del distribuidor).
+  ownStock       Int?
+  acustockId     Int?
+  costSyncedAt   DateTime?
 
   @@index([title])
   @@index([productType])
@@ -1985,6 +1997,28 @@ model IvaCategoryStat {
 
 /// Clave de la API de solo lectura para AcuStock (colecciones con sus presupuestos).
 /// Se genera y se revoca desde Configuración. Solo se guarda el hash SHA-256: la clave se muestra una vez.
+/// Catálogo con costos que se lee de AcuStock (api/v1/smartquotes-catalogo.php). La clave la genera AcuStock y se guarda cifrada.
+model AcustockCatalogSettings {
+  id             String    @id @default("singleton")
+  baseUrl        String?
+  tokenEnc       String?
+  tokenHint      String?
+  updatedById    String?
+  /// Próximo «desde» de AcuStock (hora de su servidor, AAAA-MM-DD HH:MM:SS).
+  cursor         String?
+  /// Cotización del dólar de AcuStock en la última lectura: si cambia, toca una lectura completa.
+  rate           String?
+  pendingFull    Boolean   @default(true)
+  lastSyncAt     DateTime?
+  lastFullSyncAt DateTime?
+  lastCount      Int?
+  lastError      String?
+  lastErrorAt    DateTime?
+  /// Candado para que dos workers no lean a la vez.
+  lockedUntil    DateTime?
+  updatedAt      DateTime  @default(now()) @updatedAt
+}
+
 model AcustockApiSettings {
   id         String    @id @default("singleton")
   tokenHash  String?

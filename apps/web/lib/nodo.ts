@@ -38,6 +38,9 @@ export type WebResult = {
   inStock: boolean;
   url: string | null;
   imageUrl: string | null;
+  /** Costo real con IVA de AcuStock para ese SKU (centavos); null = no se conoce. */
+  acustockCostCents?: string | null;
+  acustockIvaBps?: number | null;
 };
 
 /** Color de la fuente "Productos web". */

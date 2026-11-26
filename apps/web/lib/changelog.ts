@@ -8,6 +8,18 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.27.0",
+    date: "2026-11-30",
+    title: "Catálogo AcuStock con el costo real",
+    items: [
+      "Una pieza del Catálogo AcuStock entra con el costo real de AcuStock (con IVA) y la venta de la web como precio sugerido. Antes tomaba la venta de la web como costo y le sumaba 25 %",
+      "Una pieza de la tienda web entra con el costo de AcuStock de ese mismo SKU. Si AcuStock no lo tiene, el costo queda vacío y hay que cargarlo antes de guardar (antes quedaba costo = venta, o $0 en LITE)",
+      "El buscador y la pantalla del catálogo muestran «Costo AcuStock» y «Venta web» por separado",
+      "Configuración → AcuStock → Catálogo con costos: se pega la dirección y la clave que genera AcuStock (queda cifrada). El catálogo se actualiza solo y liviano: completo una vez por día de madrugada y los cambios cada 3 horas en horario de local",
+      "Los presupuestos ya guardados no cambian",
+    ],
+  },
+  {
     version: "0.26.3",
     date: "2026-11-30",
     title: "LITE más cómodo, PC armada por defecto y tema Navidad",
