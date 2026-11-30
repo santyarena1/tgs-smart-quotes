@@ -4,9 +4,9 @@ import {db, Prisma} from '@tgs/database';
 import {z} from 'zod';
 import {CurrentUser, type RequestUser, ZodPipe} from './infrastructure.js';
 
-const UI_SKINS = ['original', 'tgs', 'minimal', 'bluered', 'darkyellow', 'halloween', 'gamer', 'gotham', 'simplicity'] as const;
+const UI_SKINS = ['original', 'tgs', 'minimal', 'bluered', 'darkyellow', 'halloween', 'gamer', 'gotham', 'simplicity', 'navidad'] as const;
 const uiSkinSchema = z.object({skin: z.enum(UI_SKINS)}).strict();
-const DEFAULT_UI_SKIN = 'halloween';
+const DEFAULT_UI_SKIN = 'navidad';
 const litePrefsSchema = z.object({hideFinancing: z.boolean()}).strict().partial();
 type LitePrefs = {hideFinancing: boolean};
 

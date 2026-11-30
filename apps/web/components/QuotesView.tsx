@@ -1136,9 +1136,9 @@ export function QuotesView({
       internalName: "",
       customerId: "",
       requestId: "",
-      isBuiltPc: false,
+      isBuiltPc: pcLines.length > 0,
       observation: "",
-      items: [],
+      items: pcLines.length ? buildPcSlots(pcLines, [], productById) : [],
     };
     const baseline = JSON.stringify(fallback);
     const stored = readQuoteDraft(key);
@@ -1186,9 +1186,9 @@ export function QuotesView({
       internalName: seed.internalName,
       customerId: seed.customerId ?? "",
       requestId: seed.requestId,
-      isBuiltPc: false,
+      isBuiltPc: pcLines.length > 0,
       observation: "",
-      items: [],
+      items: pcLines.length ? buildPcSlots(pcLines, [], productById) : [],
     };
     const baseline = JSON.stringify(fallback);
     const stored = readQuoteDraft(key);

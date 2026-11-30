@@ -8,6 +8,25 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.26.3",
+    date: "2026-11-30",
+    title: "LITE más cómodo, PC armada por defecto y tema Navidad",
+    items: [
+      "Tema nuevo Navidad (Configuración → Temas): nieve, Papá Noel con renos, luces en la barra, cursor navideño y cuenta regresiva al 25/12",
+      "\"PC armada\" arranca tildada en los presupuestos nuevos, en LITE y en la versión común",
+      "La columna de costo es más angosta y entra más del nombre del producto",
+      "Costo en azul y venta en verde en cada renglón, con \"$\" delante, y el total en negrita",
+      "Navidad queda como tema de todos los usuarios; cada uno puede cambiarlo en Configuración → Temas",
+      "LITE: se saca el logo de la barra",
+      "LITE: \"Cambiar\" busca en el mismo renglón, como en la versión común, sin abrir otra ventana",
+      "Versión común: los componentes cargados se ven con más color y negrita",
+      "Los controles de arriba ocupan menos alto y cada componente va en un solo renglón: se ve de procesador a gabinete sin scroll",
+      "Editar y Cambiar pasan a ser botones de ícono al lado del nombre",
+      "En LITE, Presupuesto Web va en violeta y la nota de WiFi en verde y amarillo",
+      "La nota de WiFi y Presupuesto Web quedan chicos, en la misma fila que PC armada; se oculta \"Imagen de referencia\" en LITE",
+    ],
+  },
+  {
     version: "0.26.2",
     date: "2026-11-30",
     title: "Nota de placa WiFi tildada por defecto y nuevo rótulo de efectivo",
