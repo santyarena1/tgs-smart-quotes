@@ -4183,3 +4183,19 @@ tr.quote-row-main > td:first-child { box-shadow: inset 3px 0 0 var(--k, transpar
 .wifi-note input { accent-color: #f97316; width: 1.05rem; height: 1.05rem; margin: 0; }
 .wifi-note.on { background: rgba(249, 115, 22, 0.2); border-color: #f97316; }
 .wifi-note-hint { font-weight: 500; font-size: 0.8rem; opacity: 0.85; }
+
+/* Componentes cargados en el presupuesto común: más color y negrita (mismos colores que LITE). Columnas contadas desde el final. */
+.drawer-body td.item-name-cell .cell-strong, .drawer-body .item-card-top strong { font-weight: 800; color: var(--ink); }
+.drawer-body .pc-line-cell .pc-line-name { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; background: color-mix(in srgb, #7c3aed 13%, transparent); color: #6d28d9; font-weight: 800; }
+.drawer-body td.item-name-cell ~ td.num:nth-last-child(7) { font-weight: 800; }
+.drawer-body td.item-name-cell ~ td.num:nth-last-child(6), .drawer-body td.item-name-cell ~ td.num:nth-last-child(6) input { color: #2563eb; font-weight: 700; }
+.drawer-body td.item-name-cell ~ td.num:nth-last-child(5):not(.neg), .drawer-body td.item-name-cell ~ td.num:nth-last-child(5):not(.neg) input { color: #b45309; font-weight: 700; }
+.drawer-body td.item-name-cell ~ td.num:nth-last-child(4):not(.neg), .drawer-body td.item-name-cell ~ td.num:nth-last-child(4):not(.neg) input { color: #15803d; font-weight: 700; }
+.drawer-body td.item-name-cell ~ td.num:nth-last-child(2) { font-weight: 800; color: var(--ink); }
+.drawer-body tbody tr:not(.pc-slot-empty):not(.item-below-cost):not(.items-total-row) > td.item-name-cell { box-shadow: inset 3px 0 0 #16a34a; }
+:root[data-theme="dark"] .drawer-body .pc-line-cell .pc-line-name { color: #c4b5fd; }
+:root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(6), :root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(6) input { color: #60a5fa; }
+:root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(5):not(.neg), :root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(5):not(.neg) input { color: #fbbf24; }
+:root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(4):not(.neg), :root[data-theme="dark"] .drawer-body td.item-name-cell ~ td.num:nth-last-child(4):not(.neg) input { color: #4ade80; }
+.drawer-body td.item-name-cell, .drawer-body td.item-name-cell > :is(span, strong, input), .drawer-body td.item-name-cell ~ td.num:nth-last-child(2), .drawer-body td.item-name-cell ~ td.num:nth-last-child(2) * { font-weight: 700 !important; color: var(--ink); }
+.drawer-body td.item-name-cell > :is(span, input):first-child { font-size: 0.95rem; }

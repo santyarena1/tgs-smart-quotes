@@ -21,7 +21,7 @@ import { QuoteChatBubble } from "../components/QuoteChatBubble";
 import { LiteFinancing } from "./LiteFinancing";
 import { LiteNewCustomer } from "./LiteNewCustomer";
 import { LiteNewProduct } from "./LiteNewProduct";
-import { ReplaceProductModal, type ReplacePick } from "../components/ReplaceProductModal";
+import type { ReplacePick } from "../components/ReplaceProductModal";
 import { copyInsteadNotice, protectedCollectionsOf } from "../lib/collection-protection";
 import { currentProtectedCollections } from "../lib/collection-protection-api";
 import { LiteReferenceBubble, LiteReferenceModal, type ReferenceImage } from "./LiteReferenceImage";
@@ -208,7 +208,7 @@ function NodoNotes({ loading, error, query, hasOther }: { loading: boolean; erro
 
 type BPick = { kind: "own"; p: Product } | { kind: "web"; w: WebResult } | { kind: "nodo"; r: NodoResult };
 
-function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo, onPickWeb, onCreate }: {
+function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo, onPickWeb, onCreate, replacing, onCancel }: {
   products: Product[];
   preferLineId: string;
   providers: NodoProvider[];
@@ -217,6 +217,9 @@ function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo
   onPickNodo: (r: NodoResult) => void;
   onPickWeb: (r: WebResult) => void;
   onCreate: (name: string) => void;
+  /** Nombre del producto que se está cambiando: el buscador toma el foco y Escape o × lo dejan como estaba. */
+  replacing?: string;
+  onCancel?: () => void;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -247,18 +250,19 @@ function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo
     onPickWeb(r);
   }
   return (
-    <div className="lt-search lt-slot">
+    <div className={`lt-search lt-slot${replacing !== undefined ? " replacing" : ""}`}>
       <input
         className="lt-input"
+        autoFocus={replacing !== undefined}
         value={q}
         autoComplete="off"
-        placeholder="Elegir producto…"
-        aria-label="Elegir producto para el componente"
+        placeholder={replacing !== undefined ? `Cambiar “${replacing || "el producto"}” por…  (Esc cancela)` : "Elegir producto…"}
+        aria-label={replacing !== undefined ? "Buscar el producto de reemplazo" : "Elegir producto para el componente"}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
+          if (e.key === "Escape") { setOpen(false); onCancel?.(); }
           if (e.key === "Enter") {
             e.preventDefault();
             if (hits[0]) pick(hits[0]);
@@ -268,6 +272,7 @@ function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo
           }
         }}
       />
+      {onCancel ? <button type="button" className="lt-x lt-slot-cancel" onClick={onCancel} aria-label="Cancelar el cambio" title="Dejar el producto como estaba">×</button> : null}
       {open && (hits.length || q.trim()) ? (
         <ul className="lt-results" role="listbox">
           {hits.map((p) => (
@@ -295,6 +300,8 @@ function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo
 }
 
 const DRAFT_KEY = "tgs.lite.draft.v1";
+/** Botón "Imagen de referencia": oculto por ahora. */
+const SHOW_REFERENCE_IMAGE: boolean = false;
 
 const LineRow = memo(function LineRow({ line: l, onPatch, onRemove, onDuplicate, onEditProduct, onReplace, onDone }: {
   line: Line;
@@ -326,14 +333,18 @@ const LineRow = memo(function LineRow({ line: l, onPatch, onRemove, onDuplicate,
             disabled={!l.productId}
             onClick={() => onEditProduct(l.key)}
             title={l.productId ? "Editar el producto en la base de datos (nombre, costo, margen, IVA). Cambia el producto para todos los presupuestos futuros" : "Este ítem no es un producto de tu catálogo (viene de un distribuidor, la web o está escrito a mano), no hay nada que editar en la base"}
-          >✎ Editar</button>
-          <button type="button" className="lt-line-btn swap" onClick={() => onReplace(l.key)} title="Cambiar este producto por otro sin volver a armar el presupuesto">⇄ Cambiar</button>
+           aria-label="Editar producto">✎<span className="lt-line-btn-txt"> Editar</span></button>
+          <button type="button" className="lt-line-btn swap" onClick={() => onReplace(l.key)} title="Cambiar este producto por otro sin volver a armar el presupuesto" aria-label="Cambiar producto">⇄<span className="lt-line-btn-txt"> Cambiar</span></button>
         </span>
       </div>
       <input className="lt-cell num" type="number" min={1} value={l.quantity} onChange={(e) => onPatch(l.key, (x) => ({ ...x, quantity: e.target.value }))} aria-label="Cantidad" />
-      <MoneyInput className="lt-cell num" value={l.costArs} onChange={(v) => onPatch(l.key, (x) => applyDraftCost(x, v))} aria-label="Costo" placeholder="0" />
+      <span className="lt-money cost">
+        <MoneyInput className="lt-cell num" value={l.costArs} onChange={(v) => onPatch(l.key, (x) => applyDraftCost(x, v))} aria-label="Costo" placeholder="0" />
+      </span>
       <input className={`lt-cell num${below ? " neg" : ""}`} inputMode="decimal" value={l.markupPct} title={below ? "Vendés por debajo del costo" : undefined} onChange={(e) => onPatch(l.key, (x) => applyDraftMarkup(x, e.target.value))} aria-label="Margen" />
-      <MoneyInput className={`lt-cell num${below ? " neg" : ""}`} value={l.saleArs} onChange={(v) => onPatch(l.key, (x) => applyDraftSale(x, v))} aria-label="Venta" placeholder="0" />
+      <span className={`lt-money sale${below ? " neg" : ""}`}>
+        <MoneyInput className={`lt-cell num${below ? " neg" : ""}`} value={l.saleArs} onChange={(v) => onPatch(l.key, (x) => applyDraftSale(x, v))} aria-label="Venta" placeholder="0" />
+      </span>
       <select
         className={`lt-cell num lt-iva${l.ivaAuto ? " auto" : ""}`}
         value={l.ivaPct}
@@ -379,7 +390,7 @@ export function LiteQuoteCreator() {
     return groups;
   }, [collections, branches]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
-  const [isBuiltPc, setIsBuiltPc] = useState(false);
+  const [isBuiltPc, setIsBuiltPc] = useState(true);
   const [roundStep, setRoundStep] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [name, setName] = useState("");
@@ -455,6 +466,8 @@ export function LiteQuoteCreator() {
       setProducts(prods.filter((p) => p.active));
       setCustomers(custs);
       setPcLines(pcs.filter((l) => l.active).sort((a, b) => a.sortOrder - b.sortOrder));
+      // Sin componentes configurados no se puede armar por componentes: queda como productos sueltos.
+      if (!pcs.some((l) => l.active)) setIsBuiltPc(false);
       setCollections(cols.filter((c) => !c.archived));
     });
   }, []);
@@ -481,7 +494,7 @@ export function LiteQuoteCreator() {
           setLines(d.lines.map((l) => ({ ...l, ivaPct: l.ivaPct ?? DEFAULT_IVA_PCT, ivaAuto: l.ivaAuto ?? l.ivaPct == null })));
           setName(d.name ?? "");
           setCustomerId(d.customerId ?? "");
-          setIsBuiltPc(Boolean(d.isBuiltPc));
+          setIsBuiltPc(d.isBuiltPc ?? true);
           setCollectionIds(d.collectionIds ?? []);
           setTradeIns(d.tradeIns ?? []);
           setTradeShowValues(d.tradeShowValues ?? true);
@@ -781,8 +794,12 @@ export function LiteQuoteCreator() {
 
   function onProductCreated(product: Product) {
     setProducts((current) => [...current, product]);
-    addProduct(product, newProd?.lineId || undefined);
-    setNotice(`Producto “${product.name}” creado y agregado.`);
+    if (replaceKey && lines.some((l) => l.key === replaceKey)) {
+      replaceLine({ kind: "own", p: product });
+    } else {
+      addProduct(product, newProd?.lineId || undefined);
+      setNotice(`Producto “${product.name}” creado y agregado.`);
+    }
     setNewProd(null);
   }
 
@@ -1003,7 +1020,7 @@ export function LiteQuoteCreator() {
     setWebMode(false);
     setBulkMarkup("");
     setCollectionIds([]);
-    setIsBuiltPc(false);
+    setIsBuiltPc(true);
     setRoundStep("");
     setTradeOpen(false);
     setTradeIns([]);
@@ -1038,7 +1055,7 @@ export function LiteQuoteCreator() {
     setCustomerId("");
     setBulkMarkup("");
     setCollectionIds([]);
-    setIsBuiltPc(false);
+    setIsBuiltPc(true);
     setRoundStep("");
     setTradeOpen(false);
     setTradeIns([]);
@@ -1091,7 +1108,23 @@ export function LiteQuoteCreator() {
     }
   }
 
-  const renderLine = (l: Line) => <LineRow key={l.key} line={l} onPatch={patch} onRemove={removeLine} onDuplicate={duplicateLine} onEditProduct={startEditProduct} onReplace={startReplace} onDone={focusSearch} />;
+  const renderLine = (l: Line) => l.key === replaceKey ? (
+    <SlotPicker
+      key={l.key}
+      products={products}
+      preferLineId={l.lineId}
+      providers={providers}
+      sel={sel}
+      replacing={l.name}
+      onCancel={() => setReplaceKey(null)}
+      onPick={(p) => replaceLine({ kind: "own", p })}
+      onPickNodo={(r) => replaceLine({ kind: "nodo", r, color: providerColor(providers, r.providerId) })}
+      onPickWeb={(w) => replaceLine({ kind: "web", w })}
+      onCreate={(n) => startCreate(n, l.lineId)}
+    />
+  ) : (
+    <LineRow key={l.key} line={l} onPatch={patch} onRemove={removeLine} onDuplicate={duplicateLine} onEditProduct={startEditProduct} onReplace={startReplace} onDone={focusSearch} />
+  );
 
   const extras = lines.filter((l) => !l.lineId || !pcLines.some((pc) => pc.id === l.lineId));
 
@@ -1364,7 +1397,6 @@ export function LiteQuoteCreator() {
       ) : null}
       {newProd ? <LiteNewProduct initialName={newProd.name} lineId={newProd.lineId} onCreated={onProductCreated} onCancel={() => setNewProd(null)} /> : null}
       {editProduct ? <LiteNewProduct product={editProduct} initialName={editProduct.name} lineId={editProduct.defaultLineId ?? ""} onCreated={onProductEdited} onCancel={() => setEditProduct(null)} /> : null}
-      {replaceKey ? <ReplaceProductModal currentName={lines.find((l) => l.key === replaceKey)?.name ?? ""} products={products} onPick={replaceLine} onClose={() => setReplaceKey(null)} /> : null}
       {hideFinancing ? (
         <aside className="lt-fin lt-fin-collapsed" aria-label="Financiación oculta">
           <button type="button" className="lt-gear lt-eye" onClick={() => setHideFinancing(false)} title="Mostrar la financiación" aria-label="Mostrar la financiación">
@@ -1442,16 +1474,38 @@ export function LiteQuoteCreator() {
             <span className="lt-trade-ico has-img" aria-hidden="true"><img src={swapIcon.src} alt="" width={30} height={30} /></span>
             <span className="lt-pc-copy"><strong>Productos del cliente</strong><small>{tradeInTotal > 0n ? `− ${formatArs(tradeInTotal)} a cuenta` : "Entrega algo como parte de pago"}</small></span>
           </button>
+          {SHOW_REFERENCE_IMAGE ? (
           <button type="button" className={`lt-pc ref motion-ok ${refJob.job.status}${refImage ? " on" : ""}`} onClick={() => setRefOpen(true)} aria-haspopup="dialog" title={lines.length === 0 ? "Primero cargá productos: la imagen se arma con ellos" : undefined}>
             <span className="lt-trade-ico has-img" aria-hidden="true">{refJob.job.status === "generating" ? <span className="lt-refx-spin sm"><span className="lt-refx-spin-core" /></span> : refJob.job.status === "ready" ? "✓" : <img src={pcImageIcon.src} alt="" width={30} height={30} />}</span>
             <span className="lt-pc-copy"><strong>Imagen de referencia</strong><small>{refJob.job.status === "generating" ? "Generando en segundo plano…" : refJob.job.status === "ready" ? "Lista para revisar" : refImage ? "Incluida en el presupuesto y el PDF" : "Opcional · cómo quedaría la PC"}</small></span>
           </button>
+          ) : null}
           <button type="button" className={`lt-pc wa${waCopy === "copied" ? " copied" : ""}${waCopy === "error" ? " failed" : ""}`} disabled={lines.length === 0} onClick={() => void copyWhatsappSummary()} title="Copia un resumen del presupuesto listo para pegar en WhatsApp">
             <span className="lt-trade-ico has-img" aria-hidden="true">
               <img src={wspIcon.src} alt="" width={30} height={30} />
             </span>
             <span className="lt-pc-copy"><strong>{waCopy === "copied" ? "¡Presupuesto copiado!" : waCopy === "error" ? "No se pudo copiar" : "Copiar para WhatsApp"}</strong><small>{waCopy === "copied" ? "Ya está como texto: pegalo en WhatsApp" : waCopy === "error" ? "El navegador bloqueó el portapapeles" : "Resumen listo para pegar"}</small></span>
           </button>
+          <div className="lt-options">
+          <label className={`wifi-note${wifiNote ? " on" : ""}`} title="El PDF ofrece una placa WiFi PCIe en un bloque naranja, sin sumarla al total">
+            <input type="checkbox" checked={wifiNote} onChange={(e) => setWifiNote(e.target.checked)} disabled={Boolean(busy) || webBusy} />
+            <span>Agregar Nota de Placa Wifi</span>
+            {wifiNote && hasWifi(lines.filter((l) => l.name.trim())) ? (
+              <span className="wifi-note-hint">La PC ya trae WiFi: la nota no va a salir en el PDF.</span>
+            ) : null}
+          </label>
+
+          <label className={`web-switch${webMode ? " on" : ""}`} title="Habilita el botón CREAR PRESUPUESTO WEB: productos publicados en la web a su precio de venta, con el costo de INVID, ELIT y NEW BYTES. Crear y descargar PDF sigue sacando el presupuesto común, sin armado, licencia ni garantía.">
+            <input type="checkbox" role="switch" checked={webMode} onChange={(e) => setWebMode(e.target.checked)} disabled={Boolean(busy) || webBusy} />
+            <span className="web-switch-track" aria-hidden="true"><span className="web-switch-thumb" /></span>
+            <span className="web-switch-label">CREAR PRESUPUESTO WEB</span>
+            {webMode ? (
+              <span className="web-switch-hint">
+                Habilita el botón CREAR PRESUPUESTO WEB: productos publicados en la web a su precio de venta, con el costo de INVID, ELIT y NEW BYTES. Crear y descargar PDF sigue sacando el presupuesto común, sin armado, licencia ni garantía.
+              </span>
+            ) : null}
+          </label>
+          </div>
           </div>
 
           {collections.length ? (
@@ -1472,24 +1526,6 @@ export function LiteQuoteCreator() {
             </div>
           ) : null}
 
-          <label className={`wifi-note${wifiNote ? " on" : ""}`} title="El PDF ofrece una placa WiFi PCIe en un bloque naranja, sin sumarla al total">
-            <input type="checkbox" checked={wifiNote} onChange={(e) => setWifiNote(e.target.checked)} disabled={Boolean(busy) || webBusy} />
-            <span>Agregar Nota de Placa Wifi</span>
-            {wifiNote && hasWifi(lines.filter((l) => l.name.trim())) ? (
-              <span className="wifi-note-hint">La PC ya trae WiFi: la nota no va a salir en el PDF.</span>
-            ) : null}
-          </label>
-
-          <label className={`web-switch${webMode ? " on" : ""}`} title="Crea un presupuesto nuevo con los precios de la tienda web">
-            <input type="checkbox" role="switch" checked={webMode} onChange={(e) => setWebMode(e.target.checked)} disabled={Boolean(busy) || webBusy} />
-            <span className="web-switch-track" aria-hidden="true"><span className="web-switch-thumb" /></span>
-            <span className="web-switch-label">CREAR PRESUPUESTO WEB</span>
-            {webMode ? (
-              <span className="web-switch-hint">
-                Habilita el botón CREAR PRESUPUESTO WEB: productos publicados en la web a su precio de venta, con el costo de INVID, ELIT y NEW BYTES. Crear y descargar PDF sigue sacando el presupuesto común, sin armado, licencia ni garantía.
-              </span>
-            ) : null}
-          </label>
           {editing?.version?.webMeta ? (
             <WebQuoteAlerts version={editing.version} onCheck={() => void checkWebQuote()} checking={webChecking} />
           ) : null}
@@ -1557,7 +1593,7 @@ export function LiteQuoteCreator() {
           {lines.length === 0 && !isBuiltPc ? (
             <div className="lt-empty">Todavía no hay ítems. Buscá arriba, tocá un reciente o apretá <kbd>/</kbd> para empezar.</div>
           ) : (
-            <div className="lt-lines">
+            <div className={`lt-lines${isBuiltPc ? " pc" : ""}`}>
               <div className="lt-line head">
                 <span>Producto</span><span>Cant.</span><span>Costo</span><span>Margen %</span><span>Venta</span><span>IVA</span><span className="r">Total</span><span />
               </div>

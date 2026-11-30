@@ -1,0 +1,2 @@
+-- Tema Navidad por defecto para todos los usuarios (cada uno puede cambiarlo después en Configuración → Temas).
+UPDATE "User" SET "uiSkin" = 'navidad';

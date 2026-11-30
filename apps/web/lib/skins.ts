@@ -2,9 +2,9 @@
  * Temas visuales. Solo cambian el aspecto (colores, fuentes, animaciones, detalles, barras): nunca la estructura.
  * El tema se guarda por usuario (columna User.uiSkin) y se recuerda por navegador para pintar sin parpadeo.
  */
-export type SkinId = "original" | "tgs" | "minimal" | "bluered" | "darkyellow" | "halloween" | "gamer" | "gotham" | "simplicity";
+export type SkinId = "original" | "tgs" | "minimal" | "bluered" | "darkyellow" | "halloween" | "gamer" | "gotham" | "simplicity" | "navidad";
 
-export const DEFAULT_SKIN: SkinId = "halloween";
+export const DEFAULT_SKIN: SkinId = "navidad";
 export const SKIN_STORAGE_KEY = "tgs.skin";
 
 type Palette = { bg: string; card: string; ink: string; muted: string; line: string; side: string; accent: string; accent2: string };
@@ -121,6 +121,17 @@ export const SKINS: SkinDef[] = [
     bar: "Barra fija con sombra suave",
     light: { bg: "#f5f7f8", card: "#ffffff", ink: "#16202a", muted: "#6b7885", line: "#e3e8ec", side: "#ffffff", accent: "#3f8a7e", accent2: "#2f7065" },
     dark: { bg: "#0f1417", card: "#161d21", ink: "#e6edf1", muted: "#8a99a4", line: "#232d33", side: "#12181b", accent: "#6cc3b5", accent2: "#54ac9d" },
+  },
+  {
+    id: "navidad",
+    name: "Navidad",
+    tagline: "Nieve y verde pino",
+    description: "Festivo y cómodo para trabajar: verde pino con rojo y dorado, copos de nieve, Papá Noel con sus renos, luces en la barra, cursor navideño y la cuenta regresiva al 25/12.",
+    fonts: { display: "var(--font-swash), 'Berkshire Swash', Georgia, serif", body: "var(--font-quicksand), Quicksand, system-ui, sans-serif" },
+    effects: "Sutiles",
+    bar: "Barra fija verde bosque",
+    light: { bg: "#f4f1e9", card: "#fffdf8", ink: "#1d2b24", muted: "#66766c", line: "#e8e3d8", side: "#12352a", accent: "#1f6b4d", accent2: "#b8343f" },
+    dark: { bg: "#0b1618", card: "#132220", ink: "#ecf1ea", muted: "#8fa097", line: "#213531", side: "#12352a", accent: "#5cbf91", accent2: "#b8343f" },
   },
 ];
 

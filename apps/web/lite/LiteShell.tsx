@@ -9,7 +9,6 @@ import { FxToggle } from "../components/FxToggle";
 import { LiteVersion } from "./LiteChangelog";
 import { FIXED_BAR_SKINS } from "../lib/skins";
 import { saveUiMode } from "./lite-mode";
-import logo from "./tgs-logo-lite.png";
 
 /** "Naon" -> "The Gamer Shop Naon"; si el local ya se llama "The Gamer Shop …" queda igual. */
 function storeLabel(branchName: string): string {
@@ -152,9 +151,6 @@ function LiteBar() {
   return (
     <header ref={barRef} className={`lt-bar${scrolled ? " scrolled" : ""}${compact ? " compact" : ""}${toolsOpen ? " tools-open" : ""}${away ? " away" : ""}${dragging ? " dragging" : ""}`} style={{ "--bx": `${pos.x}px`, "--by": `${pos.y}px` } as React.CSSProperties}>
       <button type="button" className="lt-bar-grip" onPointerDown={startDrag} aria-label="Mover la barra" title="Arrastrá para mover la barra · doble toque para volver a su lugar"><span aria-hidden="true" /></button>
-      <Link href="/lite" className="lt-brand" aria-label="TGS Lite">
-        <img className="lt-logo-img" src={logo.src} alt="The Gamer Shop Lite" width={44} height={44} />
-      </Link>
       <nav className="lt-tabs" aria-label="Secciones">
         {tabs.map((t) => <Link key={t.href} href={t.href} className={isActive(t.href) ? "lt-tab active" : "lt-tab"}>{t.label}</Link>)}
       </nav>
