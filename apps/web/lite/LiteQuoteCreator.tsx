@@ -12,7 +12,6 @@ import swapIcon from "./icons/swap.png";
 import { newTradeIn, TradeInModal, tradeInCents, type TradeIn } from "./TradeInModal";
 import pcImageIcon from "./icons/pcimage.png";
 import wspIcon from "./icons/wsp.webp";
-import { pricingFromWeb } from "../lib/acustock-cost";
 import { DEFAULT_IVA_PCT, fetchIvaSuggestion, isValidIvaPct, ivaBpsFromPct, ivaPctFromBps, IVA_PRESETS, teachIva } from "../lib/iva";
 import { applyDraftCost, applyDraftMarkup, applyDraftSale, itemPricePayload, retargetSaleLines, sellsBelowCost } from "../lib/quote-item-pricing";
 import { getActiveVersion, getQuoteItems, type Collection, type CompanySettings, type Customer, type FinancingPlan, type PcLine, type Product, type Quote, type QuoteState, type QuoteVersion } from "../lib/types";
@@ -97,21 +96,20 @@ function lineFromNodo(r: NodoResult, lineId = "", color = "#64748b"): Line {
   };
 }
 
-/**
- * Producto de la tienda web: entra con su venta publicada y el costo real de AcuStock por SKU. Si AcuStock no tiene el
- * costo, queda vacío y hay que cargarlo (no se guarda sin costo); antes entraba con costo $0.
- */
+/** Producto de la tienda web: el precio de la web es de venta, así que entra con ese precio y el costo sin cargar. */
 function lineFromWeb(r: WebResult, lineId = ""): Line {
-  const { missingCost: _missing, ...price } = pricingFromWeb(r);
   return {
     key: crypto.randomUUID(),
     productId: "",
     lineId,
     name: r.name.toLocaleUpperCase("es-AR"),
     quantity: "1",
+    costArs: "0",
+    markupPct: "0",
+    saleArs: centsToInput(r.priceCents),
+    priceMode: "sale",
     ivaPct: DEFAULT_IVA_PCT,
     ivaAuto: true,
-    ...price,
     source: { label: "Web", color: WEB_COLOR },
   };
 }
@@ -763,9 +761,7 @@ export function LiteQuoteCreator() {
     suggestIvaFor(line);
     setQuery("");
     setSearchOpen(false);
-    setNotice(line.costArs
-      ? `“${r.name}” agregado desde la web: ${formatArs(r.priceCents)} de venta y el costo de AcuStock.`
-      : `“${r.name}” agregado desde la web con su precio de venta ${formatArs(r.priceCents)}. No está el costo en AcuStock: cargalo antes de guardar.`);
+    setNotice(`“${r.name}” agregado desde la web con su precio de venta ${formatArs(r.priceCents)}. Falta cargar el costo.`);
   }
 
   function addNodo(r: NodoResult, lineId = "") {

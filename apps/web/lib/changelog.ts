@@ -8,6 +8,15 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.27.1",
+    date: "2026-11-30",
+    title: "Vuelve el Catálogo AcuStock como estaba",
+    items: [
+      "Se saca la lectura del costo desde AcuStock: el Catálogo AcuStock y las piezas de la tienda web vuelven a cargarse como antes de la 0.27.0",
+      "Los costos y ventas de cada presupuesto los seguís poniendo vos; AcuStock los toma de acá al importar el presupuesto",
+    ],
+  },
+  {
     version: "0.27.0",
     date: "2026-11-30",
     title: "Catálogo AcuStock con el costo real",

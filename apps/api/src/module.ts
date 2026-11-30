@@ -37,7 +37,6 @@ import {MePreferencesController} from './me-preferences.js';
 import {CalculatorController} from './calculator.js';
 import {WhatsappController} from './whatsapp.js';
 import {AcustockApiSettingsController, AcustockExportController} from './acustock-export.js';
-import {AcustockCatalogSettingsController} from './acustock-catalog-settings.js';
 
 @Controller()
 class HealthController {
@@ -75,7 +74,6 @@ class HealthController {
     CatalogController,
     AcustockExportController,
     AcustockApiSettingsController,
-    AcustockCatalogSettingsController,
     NodoController,
     IvaController,
     QuoteReferenceImageController,

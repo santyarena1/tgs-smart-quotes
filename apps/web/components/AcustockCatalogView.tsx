@@ -9,12 +9,8 @@ type CatalogItem = {
   mpn: string;
   title: string;
   description: string;
-  /** Venta web de AcuStock. */
   priceCents: string;
   salePriceCents: string | null;
-  /** Costo real con IVA de AcuStock (null = sin costo cargado allá). */
-  costCents?: string | null;
-  costOrigin?: string | null;
   stockQuantity: number;
   availability: string;
   brand: string | null;
@@ -193,7 +189,7 @@ export function AcustockCatalogView() {
         <EmptyState icon="⌕" title="Sin resultados">
           {lastSyncedAt
             ? "No encontramos productos con esos filtros."
-            : "Todavía no se leyó el catálogo de AcuStock: cargá la conexión en Configuración › AcuStock."}
+            : "El catálogo de AcuStock ya no se actualiza: no hay productos guardados."}
         </EmptyState>
       ) : (
         <>
@@ -202,7 +198,7 @@ export function AcustockCatalogView() {
               <thead>
                 <tr>
                   <th>Imagen</th><th>MPN</th><th>Producto</th><th>Categoría</th><th>Marca</th>
-                  <th>Costo AcuStock</th><th>Venta web</th><th>Stock</th><th>Disponibilidad</th>
+                  <th>Precio</th><th>Stock</th><th>Disponibilidad</th>
                   <th>Entrega / proveedor</th><th>Peso y medidas</th>
                 </tr>
               </thead>
@@ -230,15 +226,7 @@ export function AcustockCatalogView() {
                     <td>{item.productType ?? "—"}</td>
                     <td>{item.brand ?? "—"}</td>
                     <td className="num">
-                      {item.costCents ? (
-                        <>
-                          <strong>{formatArs(item.costCents)}</strong>
-                          <span className="cell-sub">con IVA{item.costOrigin === "reposicion" ? " · reposición" : ""}</span>
-                        </>
-                      ) : <span className="muted">sin costo</span>}
-                    </td>
-                    <td className="num">
-                      {BigInt(item.priceCents || "0") <= 0n ? <span className="muted">—</span> : item.salePriceCents && item.salePriceCents !== item.priceCents ? (
+                      {item.salePriceCents ? (
                         <>
                           <span className="cell-sub" style={{ textDecoration: "line-through" }}>
                             {formatArs(item.priceCents)}
