@@ -393,7 +393,7 @@ export function LiteQuoteCreator() {
   /** Igual que en la versión común: el buscador trae solo la tienda y el botón crea el presupuesto web. */
   const [webMode, setWebMode] = useState(false);
   /** Nota de placa WiFi: el PDF ofrece la placa en un bloque naranja (no suma al total), salvo que la PC ya traiga WiFi. */
-  const [wifiNote, setWifiNote] = useState(false);
+  const [wifiNote, setWifiNote] = useState(true);
   /** Presupuesto de la lista desde el que se arma un Presupuesto Web. Vacío: usa el creador. */
   const [webSource, setWebSource] = useState<{ lines: Line[]; name: string; customerId: string; observation: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -974,11 +974,12 @@ export function LiteQuoteCreator() {
 
   /** Foto del formulario para poder volver atrás después de limpiar. */
   function takeSnapshot() {
-    const snap = { lines, name, customerId, bulkMarkup, collectionIds, isBuiltPc, roundStep, tradeIns, tradeShowValues, refImage, refSavedKey, editing, webMode };
+    const snap = { lines, name, customerId, bulkMarkup, collectionIds, isBuiltPc, roundStep, tradeIns, tradeShowValues, refImage, refSavedKey, editing, webMode, wifiNote };
     return () => {
       setLines(snap.lines);
       setName(snap.name);
       setWebMode(snap.webMode);
+      setWifiNote(snap.wifiNote);
       setCustomerId(snap.customerId);
       setBulkMarkup(snap.bulkMarkup);
       setCollectionIds(snap.collectionIds);
@@ -1007,7 +1008,7 @@ export function LiteQuoteCreator() {
     setTradeOpen(false);
     setTradeIns([]);
     setTradeShowValues(true);
-    setWifiNote(false);
+    setWifiNote(true);
     refJob.discard();
     setRefImage(null);
     setRefOpen(false);
@@ -1042,7 +1043,7 @@ export function LiteQuoteCreator() {
     setTradeOpen(false);
     setTradeIns([]);
     setTradeShowValues(true);
-    setWifiNote(false);
+    setWifiNote(true);
     refJob.discard();
     setRefImage(null);
     setRefSavedKey(null);

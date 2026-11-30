@@ -8,6 +8,17 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.26.2",
+    date: "2026-11-30",
+    title: "Nota de placa WiFi tildada por defecto y nuevo rótulo de efectivo",
+    items: [
+      "La nota de placa WiFi PCIe arranca tildada para todos los usuarios, en la versión común, LITE y Presupuesto Web. Se puede destildar en cada presupuesto",
+      "Los presupuestos ya guardados conservan lo que tenían al editarlos",
+      "El rótulo de efectivo pasa a \"Super descuento TGS solo efectivo / transferencia:\"",
+      "Los presupuestos ya generados toman el rótulo nuevo al volver a abrir el PDF",
+    ],
+  },
+  {
     version: "0.26.1",
     date: "2026-11-26",
     title: "Financiación: BBVA sobre el efectivo, lista +23 % y sin Mercado Pago 3 sin interés",

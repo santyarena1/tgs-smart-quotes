@@ -128,7 +128,7 @@ export const LiteFinancing = memo(function LiteFinancing({ totalCents: quoteCent
       </div>
 
       <div className="lt-fin-cash">
-        <span>{manualCents !== null ? "Efectivo / transf. (manual)" : "Super descuento TGS solo en efectivo o transferencia"}</span>
+        <span>{manualCents !== null ? "Efectivo / transf. (manual)" : "Super descuento TGS solo efectivo / transferencia:"}</span>
         <strong>{hasTotal ? formatArs(totalCents) : "—"}</strong>
       </div>
       <div className="lt-fin-manual">
