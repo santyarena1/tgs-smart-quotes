@@ -121,7 +121,7 @@ describe('@tgs/pdf', () => {
     expect(html.toLowerCase()).not.toContain('válido hasta');
     expect(html.toLowerCase()).not.toContain('valido hasta');
     expect(html).toContain('PRESUPUESTO');
-    expect(html).toContain('Super descuento TGS solo en efectivo o transferencia');
+    expect(html).toContain('Super descuento TGS solo efectivo / transferencia:');
     expect(html).toContain('DATOS DEL PRESUPUESTO');
   });
 
@@ -189,7 +189,7 @@ describe('@tgs/pdf', () => {
       expect(withValues).toContain('Precio final con entrega de productos del cliente');
       expect(withValues).toContain(finalPrice);
       // Va después de Efectivo / Transferencia y dentro de los totales.
-      expect(withValues.indexOf('Super descuento TGS solo en efectivo o transferencia')).toBeLessThan(withValues.indexOf('Precio final con entrega'));
+      expect(withValues.indexOf('Super descuento TGS solo efectivo / transferencia:')).toBeLessThan(withValues.indexOf('Precio final con entrega'));
       const namesOnly = renderQuoteHtml({...base, tradeIns: {showValues: false, items}});
       expect(namesOnly).toContain('Fuente 500W');
       expect(namesOnly).not.toContain('$ 15.000');
@@ -385,7 +385,7 @@ describe('@tgs/pdf', () => {
     expect(html).toContain('Cheque a 30 días');
     expect(html).toContain(formatArsFromCents(1080000n));
     expect(html).toContain('Precio de lista');
-    expect(html).toContain('Super descuento TGS solo en efectivo o transferencia');
+    expect(html).toContain('Super descuento TGS solo efectivo / transferencia:');
     // Columnas: producto | cantidad | precio unitario | IVA | importe.
     const order = ['>Producto<', '>Cant.<', '>Precio sin IVA<', '>IVA<', '>Precio con IVA<', '>Importe total<'].map((h) => html.indexOf(h));
     expect(order.every((i) => i >= 0)).toBe(true);
@@ -424,7 +424,7 @@ describe('@tgs/pdf', () => {
 
       const hidden = renderPdfHtml({ ...base, options: { showTotal: false, showCashTransfer: false, showFinancing: false, showIvaBreakdown: false } });
       expect(hidden).not.toContain('Precio de lista');
-      expect(hidden).not.toContain('Super descuento TGS solo en efectivo o transferencia');
+      expect(hidden).not.toContain('Super descuento TGS solo efectivo / transferencia:');
       expect(hidden).not.toContain('Precio sin IVA');
       expect(hidden).toContain('Precio unitario');
       expect(hidden).not.toContain('cuotas');

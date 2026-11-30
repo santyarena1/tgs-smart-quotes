@@ -513,9 +513,9 @@ export function QuotesView({
     if (!drawerOpen) setWebMode(false);
   }, [drawerOpen]);
   /** Nota de placa WiFi: el PDF ofrece la placa en un bloque naranja (no suma al total), salvo que la PC ya traiga WiFi. */
-  const [wifiNote, setWifiNote] = useState(false);
+  const [wifiNote, setWifiNote] = useState(true);
   useEffect(() => {
-    if (!drawerOpen) setWifiNote(false);
+    if (!drawerOpen) setWifiNote(true);
   }, [drawerOpen]);
   const selBase = useSourceSelection(nodoProviders, setNodoProvidersEnabled);
   const sel = webMode ? { ...selBase, own: false, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
@@ -1151,6 +1151,7 @@ export function QuotesView({
     setDraftRecovered(Boolean(recovered));
     setSelectedId(null);
     setDetail(null);
+    setWifiNote(true);
     setInternalName(form.internalName);
     setCustomerId(form.customerId);
     setRequestId(form.requestId);
@@ -1200,6 +1201,7 @@ export function QuotesView({
     setDraftRecovered(Boolean(recovered));
     setSelectedId(null);
     setDetail(null);
+    setWifiNote(true);
     setInternalName(form.internalName);
     setCustomerId(form.customerId);
     setRequestId(form.requestId);

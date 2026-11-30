@@ -98,9 +98,11 @@ export function WebQuoteModal({
     if (!open) return;
     setFree([]);
     setLocalError(null);
+    // La placa WiFi arranca siempre tildada, sin importar lo que se haya destildado antes.
+    setPrefs((current) => ({ ...current, wifi: true }));
     let cancelled = false;
     api<WebQuotePrefs>("/me/web-quote-preferences")
-      .then((saved) => { if (!cancelled) setPrefs({ ...DEFAULT_PREFS, ...saved }); })
+      .then((saved) => { if (!cancelled) setPrefs({ ...DEFAULT_PREFS, ...saved, wifi: true }); })
       .catch(() => { /* si no se puede leer, quedan todas tildadas */ });
     return () => { cancelled = true; };
   }, [open]);

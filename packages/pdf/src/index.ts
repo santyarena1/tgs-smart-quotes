@@ -315,7 +315,7 @@ export function sha256Hex(buffer: Buffer | string): string {
 /** Versión del diseño del PDF. Se sube cuando cambia cómo se dibuja: así los borradores ya generados
  *  se vuelven a generar con el diseño nuevo en vez de reutilizar el PDF viejo (las versiones ya emitidas
  *  siguen siendo inmutables). */
-export const PDF_RENDER_VERSION = '2026-11-26.1';
+export const PDF_RENDER_VERSION = '2026-11-30.1';
 
 export function pdfInputHash(input: PdfRenderInput): string {
   const canonical = {
@@ -690,7 +690,7 @@ function applyLabelOverrides(html: string, labels: NonNullable<PdfLayoutConfig['
     next = swap(next, new RegExp(`(<th[^>]*data-pdf-block="itemsTable\\.${key}"[^>]*>)[^<]*(</th>)`), label);
   }
   next = swap(next, /(<span[^>]*>)Precio de lista(?: \(1 pago tarjeta\))?(<\/span>)/, labels.listPriceLabel);
-  next = swap(next, /(<span[^>]*>)Super descuento TGS solo en efectivo o transferencia(<\/span>)/, labels.cashPriceLabel);
+  next = swap(next, /(<span[^>]*>)Super descuento TGS solo efectivo \/ transferencia:(<\/span>)/, labels.cashPriceLabel);
   next = swap(next, /(<(?:strong|b)>)Observación:(<\/(?:strong|b)>)/, labels.observationLabel ? `${labels.observationLabel}:` : undefined);
   return next;
 }
@@ -904,7 +904,7 @@ function buildTradeInsTotals(input: PdfRenderInput, variant: 'classic' | 'modern
 }
 
 /** Rótulo por defecto de la fila de efectivo / transferencia. */
-const CASH_LABEL = 'Super descuento TGS solo en efectivo o transferencia';
+const CASH_LABEL = 'Super descuento TGS solo efectivo / transferencia:';
 /** Texto de las cuotas BBVA que antes decían "sin interés". */
 const BBVA_PROMO = 'Descuento exclusivo para clientes BBVA';
 
