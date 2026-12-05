@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { bpsToPct, centsToInput, formatArs, lineTotalCents, parseArsToCents, roundCentsToPesosStep, saleFromCostAndPct } from "../lib/money";
-import { providerColor, useNodoProviders, useNodoSearch, useSourceSelection, useWebSearch, WEB_COLOR, type NodoProvider, type NodoResult, type SourceSelection, type WebResult } from "../lib/nodo";
+import { isAcustockResult, providerColor, useAcustockSearch, useNodoProviders, useNodoSearch, useSourceSelection, useWebSearch, WEB_COLOR, type NodoProvider, type NodoResult, type SourceSelection, type WebResult } from "../lib/nodo";
 import { SourceBar } from "../components/SourceBar";
 import { ProductBrowserModal, type BrowserItem } from "../components/ProductBrowserModal";
 import { OriginTag, type ItemSource } from "../components/OriginTag";
@@ -12,7 +12,7 @@ import swapIcon from "./icons/swap.png";
 import { newTradeIn, TradeInModal, tradeInCents, type TradeIn } from "./TradeInModal";
 import pcImageIcon from "./icons/pcimage.png";
 import wspIcon from "./icons/wsp.webp";
-import { pricingFromWeb } from "../lib/acustock-cost";
+import { pricingFromCatalog, pricingFromWeb } from "../lib/acustock-cost";
 import { DEFAULT_IVA_PCT, fetchIvaSuggestion, isValidIvaPct, ivaBpsFromPct, ivaPctFromBps, IVA_PRESETS, teachIva } from "../lib/iva";
 import { applyDraftCost, applyDraftMarkup, applyDraftSale, itemPricePayload, retargetSaleLines, sellsBelowCost } from "../lib/quote-item-pricing";
 import { getActiveVersion, getQuoteItems, type Collection, type CompanySettings, type Customer, type FinancingPlan, type PcLine, type Product, type Quote, type QuoteState, type QuoteVersion } from "../lib/types";
@@ -78,6 +78,22 @@ function lineFromProduct(p: Product, lineId = ""): Line {
 
 /** Un producto de un distribuidor (NODO) entra como ítem libre: nombre y costo + IVA en pesos. */
 function lineFromNodo(r: NodoResult, lineId = "", color = "#64748b"): Line {
+  // Catálogo AcuStock: costo real de AcuStock y la venta web como precio (sin costo, queda vacío para cargarlo).
+  if (isAcustockResult(r)) {
+    const { missingCost: _missing, ...price } = pricingFromCatalog({ priceCents: r.acustockSaleCents ?? "0", costCents: r.costIvaCents, ivaBps: r.ivaBps });
+    return {
+      key: crypto.randomUUID(),
+      productId: "",
+      lineId,
+      name: r.name.toLocaleUpperCase("es-AR"),
+      quantity: "1",
+      ivaPct: DEFAULT_IVA_PCT,
+      ivaAuto: true,
+      ...price,
+      imageUrl: r.imageUrl ?? null,
+      source: { label: "AcuStock", color: "#0ea5e9" },
+    };
+  }
   const costArs = centsToInput(r.costIvaCents);
   return {
     key: crypto.randomUUID(),
@@ -233,7 +249,10 @@ function SlotPicker({ products, preferLineId, providers, sel, onPick, onPickNodo
     if (!tokens.length) return pool.filter((p) => p.defaultLineId === preferLineId).slice(0, 6);
     return pool.sort((a, b) => Number(b.defaultLineId === preferLineId) - Number(a.defaultLineId === preferLineId)).slice(0, 6);
   }, [products, q, preferLineId, sel.own]);
-  const nodo = useNodoSearch(q, sel.activeIds, providers.length);
+  const nodoRaw = useNodoSearch(q, sel.activeIds, providers.length);
+  const acu = useAcustockSearch(q, sel.acustock);
+  // Los productos del catálogo AcuStock van primero, con los de los distribuidores.
+  const nodo = useMemo(() => ({ items: [...acu.items, ...nodoRaw.items], loading: nodoRaw.loading || acu.loading, error: nodoRaw.error }), [acu, nodoRaw]);
   const web = useWebSearch(q, sel.web);
   const hits = ownHits;
   function pick(p: Product) {
@@ -423,8 +442,12 @@ export function LiteQuoteCreator() {
   /** Fuentes de búsqueda: productos propios y los distribuidores que estén prendidos. */
   const { providers, error: providersError, setEnabled: setProvidersEnabled } = useNodoProviders();
   const selBase = useSourceSelection(providers, setProvidersEnabled);
-  const sel = webMode ? { ...selBase, own: false, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
-  const nodo = useNodoSearch(query, webMode || isBuiltPc ? [] : sel.activeIds, providers.length);
+  // Presupuesto Web: busca en el catálogo de AcuStock (costo real y venta web) y en la tienda web.
+  const sel = webMode ? { ...selBase, own: false, acustock: true, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
+  const nodoRaw = useNodoSearch(query, webMode || isBuiltPc ? [] : sel.activeIds, providers.length);
+  const acu = useAcustockSearch(query, webMode || (sel.acustock && !isBuiltPc));
+  // Los productos del catálogo AcuStock van primero, con los de los distribuidores.
+  const nodo = useMemo(() => ({ items: [...acu.items, ...nodoRaw.items], loading: nodoRaw.loading || acu.loading, error: nodoRaw.error }), [acu, nodoRaw]);
   const web = useWebSearch(query, webMode || (sel.web && !isBuiltPc));
   const [finPlans, setFinPlans] = useState<FinancingPlan[]>([]);
   const [listInterestBps, setListInterestBps] = useState(0);

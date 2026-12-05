@@ -27,7 +27,13 @@ export type NodoResult = {
   imageUrl?: string | null;
   /** Link a la ficha del producto en NODO. */
   nodoUrl?: string | null;
+  /** Solo productos del catálogo AcuStock: venta web de AcuStock (centavos). Ver useAcustockSearch. */
+  acustockSaleCents?: string | null;
 };
+
+/** providerId con el que los productos del catálogo AcuStock viajan como un resultado más del buscador. */
+export const ACUSTOCK_PROVIDER_ID = "acustock";
+export const isAcustockResult = (r: Pick<NodoResult, "providerId">) => r.providerId === ACUSTOCK_PROVIDER_ID;
 
 /** Producto publicado en la tienda web (precio de venta al público, en centavos). */
 export type WebResult = {
@@ -72,6 +78,7 @@ const FALLBACK = ["#0d9488", "#65a30d", "#475569", "#0891b2", "#c026d3", "#9a341
 export const slug = (name: string) => name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
 
 export function providerColor(providers: NodoProvider[], providerId: string): string {
+  if (providerId === ACUSTOCK_PROVIDER_ID) return "#0ea5e9";
   const name = providers.find((p) => p.id === providerId)?.name;
   const key = name ? slug(name) : "";
   if (key.startsWith("distribuidorademo")) return DEMO_COLOR;
@@ -168,15 +175,68 @@ export function useWebSearch(query: string, enabled: boolean) {
   return useMemo(() => ({ items, loading: active && loading, error: active ? error : null }), [items, loading, error, active]);
 }
 
+/**
+ * Búsqueda en el catálogo AcuStock (guardado en Smart Quotes, con costo real y venta web). Devuelve los productos con la
+ * forma de un resultado de distribuidor para que el buscador los muestre y los agregue igual; el precio lo arma
+ * pricingFromCatalog (costo de AcuStock y venta web). Primero los que tienen stock.
+ */
+export function useAcustockSearch(query: string, enabled: boolean) {
+  const [items, setItems] = useState<NodoResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const q = query.trim();
+  const active = enabled && q.length >= 2;
+
+  useEffect(() => {
+    if (!active) { setItems([]); setLoading(false); return; }
+    let cancelled = false;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      type CatalogRow = { mpn: string; title: string; brand: string | null; stockQuantity: number; priceCents: string; costCents?: string | null; ivaBps?: number | null; imageUrl: string | null };
+      void api<{ items: CatalogRow[] }>("/catalog", { query: { q, pageSize: 20, sort: "stock_desc" } })
+        .then((res) => {
+          if (cancelled) return;
+          setItems(res.items.map((c) => ({
+            offerId: `acu-${c.mpn}`,
+            name: c.title,
+            brand: c.brand,
+            sku: c.mpn,
+            providerId: ACUSTOCK_PROVIDER_ID,
+            providerName: "AcuStock",
+            stock: c.stockQuantity,
+            inStock: c.stockQuantity > 0,
+            stale: false,
+            costIvaCents: c.costCents ?? "0",
+            costNetCents: "0",
+            originalCurrency: "ARS",
+            originalCostIva: 0,
+            fxRate: 1,
+            ivaBps: c.ivaBps ?? null,
+            imageUrl: c.imageUrl,
+            nodoUrl: null,
+            acustockSaleCents: c.priceCents,
+          })));
+        })
+        .catch(() => { if (!cancelled) setItems([]); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [active, q]);
+
+  return useMemo(() => ({ items, loading: active && loading }), [items, loading, active]);
+}
+
 export type SourceSelection = {
   /** Buscar en los productos propios del sistema. */
   own: boolean;
   /** Buscar en los productos de la tienda web. */
   web: boolean;
+  /** Buscar en el catálogo de AcuStock (costo real y venta web). */
+  acustock: boolean;
   /** Ids de los distribuidores prendidos. */
   activeIds: string[];
   toggleOwn: () => void;
   toggleWeb: () => void;
+  toggleAcustock: () => void;
   toggleProvider: (id: string) => void;
   /** Prende todas las fuentes. */
   all: () => void;
@@ -196,17 +256,17 @@ export function useSourceSelection(
   providers: NodoProvider[],
   setProvidersEnabled: (enableIds: string[], disableIds: string[]) => void,
 ): SourceSelection {
-  const [state, setState] = useState<{ own: boolean; web: boolean }>({ own: true, web: true });
+  const [state, setState] = useState<{ own: boolean; web: boolean; acustock: boolean }>({ own: true, web: true, acustock: true });
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(SOURCES_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { own?: boolean; web?: boolean };
-        setState({ own: saved.own !== false, web: saved.web !== false });
+        const saved = JSON.parse(raw) as { own?: boolean; web?: boolean; acustock?: boolean };
+        setState({ own: saved.own !== false, web: saved.web !== false, acustock: saved.acustock !== false });
       }
     } catch { /* sin storage */ }
   }, []);
-  const save = useCallback((next: { own: boolean; web: boolean }) => {
+  const save = useCallback((next: { own: boolean; web: boolean; acustock: boolean }) => {
     setState(next);
     try { window.localStorage.setItem(SOURCES_KEY, JSON.stringify(next)); } catch { /* sin storage */ }
   }, []);
@@ -214,23 +274,25 @@ export function useSourceSelection(
   return useMemo(() => ({
     own: state.own,
     web: state.web,
+    acustock: state.acustock,
     activeIds,
     toggleOwn: () => save({ ...state, own: !state.own }),
     toggleWeb: () => save({ ...state, web: !state.web }),
+    toggleAcustock: () => save({ ...state, acustock: !state.acustock }),
     toggleProvider: (id: string) => {
       const on = providers.find((p) => p.id === id)?.enabled;
       setProvidersEnabled(on ? [] : [id], on ? [id] : []);
     },
     all: () => {
-      save({ own: true, web: true });
+      save({ own: true, web: true, acustock: true });
       setProvidersEnabled(providers.filter((p) => !p.enabled).map((p) => p.id), []);
     },
     none: () => {
-      save({ own: false, web: false });
+      save({ own: false, web: false, acustock: false });
       setProvidersEnabled([], providers.filter((p) => p.enabled).map((p) => p.id));
     },
     only: (key: string) => {
-      save({ own: key === "own", web: key === "web" });
+      save({ own: key === "own", web: key === "web", acustock: key === "acustock" });
       setProvidersEnabled(
         providers.filter((p) => p.id === key && !p.enabled).map((p) => p.id),
         providers.filter((p) => p.id !== key && p.enabled).map((p) => p.id),
