@@ -451,6 +451,8 @@ model AcustockProduct {
   ownStock       Int?
   acustockId     Int?
   costSyncedAt   DateTime?
+  /// Publicado en la tienda web según AcuStock (null = todavía no se leyó).
+  webPublished   Boolean?
 
   @@index([title])
   @@index([productType])
@@ -648,6 +650,7 @@ model QuoteFamily {
   @@index([customerId, createdAt])
   @@index([lastActivityAt])
   @@index([branchId])
+  acustockPc           AcustockPc?
 }
 
 model QuoteVersion {
@@ -2003,6 +2006,9 @@ model AcustockCatalogSettings {
   baseUrl        String?
   tokenEnc       String?
   tokenHint      String?
+  /// Clave de ESCRITURA de AcuStock (crear productos y PCs armadas, publicar), cifrada. La de arriba es la de lectura.
+  writeTokenEnc  String?
+  writeTokenHint String?
   updatedById    String?
   /// Próximo «desde» de AcuStock (hora de su servidor, AAAA-MM-DD HH:MM:SS).
   cursor         String?
@@ -2028,4 +2034,31 @@ model AcustockApiSettings {
   issuedById String?
   lastUsedAt DateTime?
   updatedAt  DateTime  @default(now()) @updatedAt
+}
+
+/// PC armada de AcuStock creada desde un presupuesto (referencia_externa = id de la familia).
+model AcustockPc {
+  id            String      @id @default(uuid())
+  familyId      String      @unique
+  family        QuoteFamily @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  /// Id y SKU de la PC en AcuStock (null hasta que se crea).
+  acustockId    Int?
+  sku           String?
+  name          String?
+  /// Qué producto de AcuStock es cada ítem del presupuesto: [{ itemName, quantity, productId, sku, productName, skip }].
+  piecesJson    Json        @default("[]")
+  /// Última respuesta completa de AcuStock para esta PC (precio, compatibilidad, avisos, web).
+  lastResponse  Json?
+  /// Estado de publicación según AcuStock (publicada, pendiente, publicada_faltan, oculta_sin_piezas, sin_piezas, no).
+  webState      String?
+  webStateText  String?
+  link          String?
+  /// Versión del presupuesto que se mandó la última vez.
+  versionSent   Int?
+  lastPushedAt  DateTime?
+  lastCheckedAt DateTime?
+  lastError     String?
+  updatedById   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 }

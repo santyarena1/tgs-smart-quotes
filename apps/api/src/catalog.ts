@@ -76,6 +76,7 @@ export class CatalogController {
       ...(query.brand ? { brand: query.brand } : {}),
       ...(query.availability ? { availability: query.availability } : {}),
       ...(query.inStock ? { stockQuantity: { gt: 0 } } : {}),
+      ...(query.published ? { webPublished: query.published === "si" } : {}),
       ...(priceFilter ? { priceCents: priceFilter } : {}),
     };
     const orderBy: Prisma.AcustockProductOrderByWithRelationInput[] =
@@ -119,7 +120,8 @@ export class CatalogController {
         id:item.mpn,
         name:item.title,
         salePriceCents:item.salePriceCents??item.priceCents,
-        productUrl:item.productUrl??fallbackProductUrl(item.title),
+        // Un producto que AcuStock informa como no publicado no tiene página en la tienda.
+        productUrl:item.webPublished===false?null:item.productUrl??fallbackProductUrl(item.title),
       })),
       total,
       page: query.page,

@@ -16,6 +16,7 @@ import {
 } from "../lib/money";
 import {applyDraftCost, applyDraftMarkup, applyDraftSale, itemPricePayload, retargetSaleLines, sellsBelowCost} from "../lib/quote-item-pricing";
 import {LiteFinancing} from "../lite/LiteFinancing";
+import {pricingFromCatalog, pricingFromWeb} from "../lib/acustock-cost";
 import {DEFAULT_IVA_PCT, fetchIvaSuggestion, isValidIvaPct, ivaBpsFromPct, ivaPctFromBps, IVA_PRESETS, teachIva} from "../lib/iva";
 import {KINDS, KIND_LABEL, madeKinds, quoteKind, type PdfKind as QuoteKind} from "../lib/quote-kinds";
 import {LiteReferenceBubble, LiteReferenceModal, type ReferenceImage} from "../lite/LiteReferenceImage";
@@ -104,7 +105,11 @@ const ivaOf = (item: Pick<ItemDraft, "ivaPct">): string => item.ivaPct ?? DEFAUL
 type CatalogPickerItem = {
   mpn: string;
   title: string;
+  /** Venta web de AcuStock (no es costo). */
   priceCents: string;
+  /** Costo real con IVA de AcuStock; null/ausente = no se conoce (hay que cargarlo). */
+  costCents?: string | null;
+  ivaBps?: number | null;
   salePriceCents: string | null;
   stockQuantity: number;
   availability: string;
@@ -231,23 +236,19 @@ function itemFromProduct(p: Product, quantity = "1", lineId = ""): ItemDraft {
   };
 }
 
+/** Catálogo AcuStock: costo real de AcuStock y venta web como venta sugerida (ver lib/acustock-cost). Sin costo, queda vacío. */
 function itemFromCatalog(p: CatalogPickerItem, lineId = ""): ItemDraft {
-  const costArs = centsToInput(p.priceCents);
-  const markupPct = "25";
+  const { missingCost: _missing, ...price } = pricingFromCatalog(p);
   return {
     key: crypto.randomUUID(),
     productId: "",
     name: p.title,
     lineId,
     quantity: "1",
-    costArs,
-    // El precio de AcuStock es costo distribuidor; aplicamos el margen general del alta manual.
-    markupPct,
-    saleArs: saleFromCostAndPct(costArs, markupPct),
     observation: "",
-    priceMode: "markup",
     ivaPct: DEFAULT_IVA_PCT,
     ivaAuto: true,
+    ...price,
     imageUrl: p.imageUrl ?? null,
   };
 }
@@ -1317,7 +1318,9 @@ export function QuotesView({
     addCatalogItem({
       mpn: r.sku ?? r.offerId,
       title: r.name.toLocaleUpperCase("es-AR"),
-      priceCents: r.costIvaCents,
+      // NODO informa costo + IVA del distribuidor: es costo, no hay venta sugerida (costo + 25 %).
+      priceCents: "0",
+      costCents: r.costIvaCents,
       salePriceCents: null,
       stockQuantity: r.stock ?? 0,
       availability: r.inStock ? "in_stock" : "out_of_stock",
@@ -1331,13 +1334,19 @@ export function QuotesView({
     });
   }
 
-  /** Producto de la tienda web: entra con su precio de venta publicado; el costo queda en 0 para completarlo. */
+  /**
+   * Producto de la tienda web: entra con su venta publicada. El costo es el real de AcuStock por SKU; si no se conoce,
+   * queda vacío y hay que cargarlo (el presupuesto no se guarda sin costo). Nunca costo = venta.
+   */
   function addWebItem(r: WebResult) {
+    const { missingCost, ...price } = pricingFromWeb(r);
     addCatalogItem(
       { mpn: r.sku ?? String(r.id), title: r.name.toLocaleUpperCase("es-AR"), priceCents: r.priceCents, salePriceCents: r.priceCents, stockQuantity: 0, availability: "in_stock", brand: null, productType: null, imageUrl: null },
-      { costArs: centsToInput(r.priceCents), markupPct: "0", saleArs: centsToInput(r.priceCents), priceMode: "markup", source: { label: "Web", color: WEB_COLOR }, web: { id: r.id, name: r.name, sku: r.sku, priceCents: r.priceCents, imageUrl: r.imageUrl } },
+      { ...price, source: { label: "Web", color: WEB_COLOR }, web: { id: r.id, name: r.name, sku: r.sku, priceCents: r.priceCents, imageUrl: r.imageUrl } },
     );
-    setNotice(`“${r.name}” agregado desde la web con costo = venta y margen 0 %.`);
+    setNotice(missingCost
+      ? `“${r.name}” agregado desde la web con su venta. No está el costo en AcuStock: cargalo a mano antes de guardar.`
+      : `“${r.name}” agregado desde la web: costo de AcuStock y la venta publicada.`);
   }
 
   function addCatalogItem(product: CatalogPickerItem, override?: Partial<ItemDraft>) {
@@ -1444,14 +1453,15 @@ export function QuotesView({
     if (pick.kind === "own") {
       drafted = itemFromProduct(pick.p, old.quantity || "1", old.lineId);
     } else if (pick.kind === "web") {
+      const { missingCost: _missing, ...price } = pricingFromWeb(pick.w);
       drafted = {
         ...itemFromCatalog({ mpn: pick.w.sku ?? String(pick.w.id), title: pick.w.name.toLocaleUpperCase("es-AR"), priceCents: pick.w.priceCents, salePriceCents: pick.w.priceCents, stockQuantity: 0, availability: "in_stock", brand: null, productType: null, imageUrl: null }, old.lineId),
-        costArs: centsToInput(pick.w.priceCents), markupPct: "0", saleArs: centsToInput(pick.w.priceCents), priceMode: "markup", source: { label: "Web", color: WEB_COLOR },
+        ...price, source: { label: "Web", color: WEB_COLOR },
       };
     } else {
       const r = pick.r;
       drafted = {
-        ...itemFromCatalog({ mpn: r.sku ?? r.offerId, title: r.name.toLocaleUpperCase("es-AR"), priceCents: r.costIvaCents, salePriceCents: null, stockQuantity: r.stock ?? 0, availability: r.inStock ? "in_stock" : "out_of_stock", brand: r.brand, productType: null, imageUrl: r.imageUrl ?? null }, old.lineId),
+        ...itemFromCatalog({ mpn: r.sku ?? r.offerId, title: r.name.toLocaleUpperCase("es-AR"), priceCents: "0", costCents: r.costIvaCents, salePriceCents: null, stockQuantity: r.stock ?? 0, availability: r.inStock ? "in_stock" : "out_of_stock", brand: r.brand, productType: null, imageUrl: r.imageUrl ?? null }, old.lineId),
         source: { label: r.providerName, color: pick.color },
         ...(r.ivaBps != null ? { ivaPct: ivaPctFromBps(r.ivaBps), ivaAuto: false } : {}),
       };
@@ -1727,7 +1737,7 @@ export function QuotesView({
         key: `own-${p.id}`, source: "Propios", color: "#64748b", name: p.name, priceCents: p.salePriceCents, priceLabel: "precio de venta", raw: { kind: "own", p },
       })),
       ...(sel.own ? catalogPickerMatches : []).map((c): BrowserItem<BrowserPick> => ({
-        key: `cat-${c.mpn}`, source: "AcuStock", color: "#0ea5e9", name: c.title, sku: c.mpn, brand: c.brand, imageUrl: c.imageUrl, stock: c.stockQuantity, priceCents: c.priceCents, priceLabel: "costo", raw: { kind: "catalog", c },
+        key: `cat-${c.mpn}`, source: "AcuStock", color: "#0ea5e9", name: c.title, sku: c.mpn, brand: c.brand, imageUrl: c.imageUrl, stock: c.stockQuantity, priceCents: c.costCents ?? c.priceCents, priceLabel: c.costCents ? "costo AcuStock" : "venta web (sin costo)", raw: { kind: "catalog", c },
       })),
       ...(webWanted ? web.items : []).map((w): BrowserItem<BrowserPick> => ({
         key: `web-${w.id}`, source: "Web", color: WEB_COLOR, logo: WEB_LOGO, name: w.name, sku: w.sku, imageUrl: w.imageUrl, inStock: w.inStock, priceCents: w.priceCents, priceLabel: "precio de venta", raw: { kind: "web", w },
@@ -3412,7 +3422,8 @@ export function QuotesView({
                                 ) : null}
                               </span>
                               <span className="po-price">
-                                {formatArs(p.priceCents)}
+                                {p.costCents ? `Costo AcuStock ${formatArs(p.costCents)}` : "Sin costo"}
+                                {BigInt(p.priceCents || "0") > 0n ? ` · Venta web ${formatArs(p.priceCents)}` : ""}
                                 {` · stock ${p.stockQuantity}`}
                               </span>
                             </button>

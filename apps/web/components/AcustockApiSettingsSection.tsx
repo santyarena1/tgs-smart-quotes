@@ -77,7 +77,7 @@ export function AcustockApiSettingsSection() {
   return (
     <div className="form-grid" style={{ maxWidth: 900 }}>
       <div className="card card-pad">
-        <h3 className="panel-title">API para AcuStock</h3>
+        <h3 className="panel-title">Colecciones para AcuStock (AcuStock lee de Smart Quotes)</h3>
         <p className="section-note">
           Con esta clave, AcuStock puede leer todas las colecciones con sus presupuestos: todas las versiones, los ítems, los
           costos, el % y la ganancia. No ve los datos de los clientes y no puede modificar nada.

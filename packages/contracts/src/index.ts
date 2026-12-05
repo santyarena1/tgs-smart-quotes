@@ -1514,6 +1514,8 @@ export const catalogQuerySchema = z
     brand: z.string().trim().max(300).optional(),
     availability: z.string().trim().max(100).optional(),
     inStock: z.coerce.boolean().optional(),
+    /** Publicado en la tienda web según AcuStock: "si" / "no". */
+    published: z.enum(['si', 'no']).optional(),
     minPrice: z.coerce.number().nonnegative().optional(),
     maxPrice: z.coerce.number().nonnegative().optional(),
     sort: z

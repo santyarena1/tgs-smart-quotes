@@ -31,6 +31,7 @@ import {WhatsappSettingsSection} from "./WhatsappSettingsSection";
 import {ThumbnailAiSettingsSection} from "./ThumbnailAiSettingsSection";
 import {NodoProvidersSettingsSection} from "./NodoProvidersSettingsSection";
 import {AcustockApiSettingsSection} from "./AcustockApiSettingsSection";
+import {AcustockCatalogSettingsSection} from "./AcustockCatalogSettingsSection";
 
 type Tab = "empresa" | "temas" | "pdf" | "ia" | "miniaturas" | "chatbot" | "whatsapp" | "financiacion" | "distribuidores" | "extension" | "acustock" | "modulo-externo";
 
@@ -1138,7 +1139,12 @@ export function SettingsView() {
 
       {!loading && tab === "distribuidores" ? <NodoProvidersSettingsSection /> : null}
 
-      {!loading && tab === "acustock" ? <AcustockApiSettingsSection /> : null}
+      {!loading && tab === "acustock" ? (
+        <div className="form-grid" style={{ maxWidth: 900 }}>
+          <AcustockCatalogSettingsSection />
+          <AcustockApiSettingsSection />
+        </div>
+      ) : null}
 
       {!loading && tab === "extension" ? (
         <div className="form-grid" style={{ maxWidth: 900 }}>

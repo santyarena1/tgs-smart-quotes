@@ -8,6 +8,19 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.28.0",
+    date: "2026-12-05",
+    title: "AcuStock: catálogo con costo y PCs armadas desde los presupuestos",
+    items: [
+      "Configuración → AcuStock: se cargan la dirección de la API de AcuStock y sus dos claves, la de lectura y la de escritura (quedan cifradas)",
+      "El catálogo AcuStock trae todos los productos, publicados en la web o no, con el costo real (con IVA) y la venta web. Se actualiza solo y liviano: completo de madrugada y los cambios cada 3 horas en horario de local. El catálogo tiene un filtro por publicados",
+      "Al armar un presupuesto, una pieza del catálogo AcuStock o de la tienda web entra con el costo de AcuStock y la venta web. Si AcuStock no tiene el costo, queda vacío y hay que cargarlo",
+      "Publicación Web → botón AcuStock en cada PC: Smart Quotes sugiere qué producto de AcuStock es cada ítem (se puede cambiar o marcar que no va), muestra la vista previa de AcuStock (precio, margen, compatibilidad y stock) y crea o actualiza la PC allá con el precio del presupuesto, sin duplicarla",
+      "Desde el mismo botón se publica y se despublica la PC en la tienda, y se ve su estado y el link. Con la clave de escritura cargada, las PCs se publican solo por AcuStock: por WordPress queda únicamente Despublicar",
+      "El armado y la garantía del presupuesto no van como piezas: AcuStock pone su propio armado",
+    ],
+  },
+  {
     version: "0.27.1",
     date: "2026-11-30",
     title: "Vuelve el Catálogo AcuStock como estaba",
