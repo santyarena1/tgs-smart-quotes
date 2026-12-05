@@ -14,6 +14,7 @@ type CatalogState = {
   tokenHint: string | null;
   writeTokenHint: string | null;
   pendingFull: boolean;
+  syncing: boolean;
   lastSyncAt: string | null;
   lastFullSyncAt: string | null;
   lastCount: number | null;
@@ -52,6 +53,15 @@ export function AcustockCatalogSettingsSection() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  // Mientras se lee el catálogo, el estado se actualiza solo cada 10 segundos.
+  useEffect(() => {
+    if (!state?.syncing) return;
+    const timer = window.setInterval(() => {
+      void api<CatalogState>("/settings/acustock-catalog").then((s) => setState((prev) => ({ ...s, test: prev?.test }))).catch(() => undefined);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [state?.syncing]);
+
   async function run(fn: () => Promise<CatalogState>) {
     setBusy(true);
     setError(null);
@@ -70,6 +80,7 @@ export function AcustockCatalogSettingsSection() {
   }
 
   const save = () => run(() => api<CatalogState>("/settings/acustock-catalog", { method: "PUT", body: { baseUrl: baseUrl.trim(), ...(token.trim() ? { token: token.trim() } : {}), ...(writeToken.trim() ? { writeToken: writeToken.trim() } : {}) } }));
+  const syncNow = () => run(() => api<CatalogState>("/settings/acustock-catalog/sync", { method: "POST" }));
   const test = () => run(() => api<CatalogState>("/settings/acustock-catalog/test", { method: "POST" }));
   const clear = () => run(() => api<CatalogState>("/settings/acustock-catalog", { method: "DELETE" }));
 
@@ -105,9 +116,10 @@ export function AcustockCatalogSettingsSection() {
           <span className="muted">
             {" "}· clave terminada en <code>…{state.tokenHint}</code> · {state.productsWithCost} de {state.products} productos con costo ·
             última lectura {timeAgo(state.lastSyncAt)} (completa {timeAgo(state.lastFullSyncAt)})
-            {state.pendingFull ? " · lectura completa pendiente" : ""}
+            {state.syncing ? "" : state.pendingFull ? " · lectura completa pendiente" : ""}
           </span>
         ) : null}
+        {state.configured && state.syncing ? <><br /><strong>Leyendo el catálogo de AcuStock…</strong> <span className="muted">tarda unos minutos; esta pantalla se actualiza sola.</span></> : null}
         <br />
         Escritura: <strong>{state.writeConfigured ? "Conectada" : "Sin configurar"}</strong>
         {state.writeConfigured ? <span className="muted"> · clave terminada en <code>…{state.writeTokenHint}</code></span> : null}
@@ -157,6 +169,11 @@ export function AcustockCatalogSettingsSection() {
         {state.configured || state.writeConfigured ? (
           <>
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => void test()}>Probar conexión</button>
+            {state.configured ? (
+              <button type="button" className="btn-ghost" disabled={busy || state.syncing} onClick={() => void syncNow()}>
+                {state.syncing ? "Leyendo…" : "Leer el catálogo ahora"}
+              </button>
+            ) : null}
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => setConfirmClear(true)}>Desconectar</button>
           </>
         ) : null}
