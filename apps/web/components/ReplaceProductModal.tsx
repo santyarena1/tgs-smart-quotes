@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   providerColor,
+  useAcustockSearch,
   useNodoProviders,
   useNodoSearch,
   useSourceSelection,
@@ -24,7 +25,7 @@ export type ReplacePick =
 const norm = (value: string) => value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /**
- * "Cambiar X por…": busca en los productos propios, la web y los distribuidores y devuelve el elegido,
+ * "Cambiar X por…": busca en los productos propios, el catálogo AcuStock, la web y los distribuidores y devuelve el elegido,
  * para reemplazar un ítem del presupuesto sin cancelar y volver a buscar.
  */
 export function ReplaceProductModal({ currentName, products, onPick, onClose }: {
@@ -36,7 +37,10 @@ export function ReplaceProductModal({ currentName, products, onPick, onClose }: 
   const [query, setQuery] = useState("");
   const { providers, error: providersError, setEnabled } = useNodoProviders();
   const sel = useSourceSelection(providers, setEnabled);
-  const nodo = useNodoSearch(query, sel.activeIds, providers.length);
+  const nodoRaw = useNodoSearch(query, sel.activeIds, providers.length);
+  const acu = useAcustockSearch(query, sel.acustock);
+  // Los productos del catálogo AcuStock (costo real y venta web) van primero, con los de los distribuidores.
+  const nodo = useMemo(() => ({ items: [...acu.items, ...nodoRaw.items], loading: nodoRaw.loading || acu.loading }), [acu, nodoRaw]);
   const web = useWebSearch(query, sel.web);
 
   const own = useMemo(() => {

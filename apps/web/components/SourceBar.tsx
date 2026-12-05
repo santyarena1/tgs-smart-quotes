@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { providerColor, WEB_COLOR, type NodoProvider, type SourceSelection } from "../lib/nodo";
 
 const OWN_COLOR = "#14b8a6"; // turquesa
+export const ACUSTOCK_COLOR = "#0ea5e9"; // celeste, el mismo de las piezas de AcuStock
 
 /** Texto sobre el color de la pastilla: blanco o casi negro, el que más contraste dé (los colores claros llevan texto oscuro). */
 export function textOn(hex: string): string {
@@ -26,6 +27,7 @@ export function SourceBar({ providers, sel, error }: { providers: NodoProvider[]
   }
   const pills: Pill[] = [
     { key: "own", label: "Mis productos", color: OWN_COLOR, on: sel.own, toggle: sel.toggleOwn, only: () => sel.only("own") },
+    { key: "acustock", label: "AcuStock", color: ACUSTOCK_COLOR, on: sel.acustock, toggle: sel.toggleAcustock, only: () => sel.only("acustock") },
     { key: "web", label: "Web", color: WEB_COLOR, on: sel.web, toggle: sel.toggleWeb, only: () => sel.only("web") },
     ...providers.map((p) => ({
       key: p.id,
@@ -37,8 +39,8 @@ export function SourceBar({ providers, sel, error }: { providers: NodoProvider[]
       only: () => sel.only(p.id),
     })),
   ];
-  const allOn = sel.own && sel.web && sel.activeIds.length === providers.length;
-  const noneOn = !sel.own && !sel.web && sel.activeIds.length === 0;
+  const allOn = sel.own && sel.web && sel.acustock && sel.activeIds.length === providers.length;
+  const noneOn = !sel.own && !sel.web && !sel.acustock && sel.activeIds.length === 0;
 
   return (
     <div className="src-bar" role="group" aria-label="Buscar en">

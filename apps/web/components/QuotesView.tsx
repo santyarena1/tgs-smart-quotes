@@ -519,7 +519,8 @@ export function QuotesView({
     if (!drawerOpen) setWifiNote(true);
   }, [drawerOpen]);
   const selBase = useSourceSelection(nodoProviders, setNodoProvidersEnabled);
-  const sel = webMode ? { ...selBase, own: false, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
+  // Presupuesto Web: busca en el catálogo de AcuStock (costo real y venta web) y en la tienda web.
+  const sel = webMode ? { ...selBase, own: false, acustock: true, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
   const nodo = useNodoSearch(pickerQuery, sel.activeIds, nodoProviders.length);
   const nodoWanted = sel.activeIds.length > 0 && pickerQuery.trim().length >= 2;
   const web = useWebSearch(pickerQuery, sel.web);
@@ -1461,7 +1462,7 @@ export function QuotesView({
     } else {
       const r = pick.r;
       drafted = {
-        ...itemFromCatalog({ mpn: r.sku ?? r.offerId, title: r.name.toLocaleUpperCase("es-AR"), priceCents: "0", costCents: r.costIvaCents, salePriceCents: null, stockQuantity: r.stock ?? 0, availability: r.inStock ? "in_stock" : "out_of_stock", brand: r.brand, productType: null, imageUrl: r.imageUrl ?? null }, old.lineId),
+        ...itemFromCatalog({ mpn: r.sku ?? r.offerId, title: r.name.toLocaleUpperCase("es-AR"), priceCents: r.acustockSaleCents ?? "0", costCents: r.costIvaCents, salePriceCents: null, stockQuantity: r.stock ?? 0, availability: r.inStock ? "in_stock" : "out_of_stock", brand: r.brand, productType: null, imageUrl: r.imageUrl ?? null }, old.lineId),
         source: { label: r.providerName, color: pick.color },
         ...(r.ivaBps != null ? { ivaPct: ivaPctFromBps(r.ivaBps), ivaAuto: false } : {}),
       };
@@ -1736,7 +1737,7 @@ export function QuotesView({
       ...own.map((p): BrowserItem<BrowserPick> => ({
         key: `own-${p.id}`, source: "Propios", color: "#64748b", name: p.name, priceCents: p.salePriceCents, priceLabel: "precio de venta", raw: { kind: "own", p },
       })),
-      ...(sel.own ? catalogPickerMatches : []).map((c): BrowserItem<BrowserPick> => ({
+      ...(sel.acustock ? catalogPickerMatches : []).map((c): BrowserItem<BrowserPick> => ({
         key: `cat-${c.mpn}`, source: "AcuStock", color: "#0ea5e9", name: c.title, sku: c.mpn, brand: c.brand, imageUrl: c.imageUrl, stock: c.stockQuantity, priceCents: c.costCents ?? c.priceCents, priceLabel: c.costCents ? "costo AcuStock" : "venta web (sin costo)", raw: { kind: "catalog", c },
       })),
       ...(webWanted ? web.items : []).map((w): BrowserItem<BrowserPick> => ({
@@ -1746,7 +1747,7 @@ export function QuotesView({
         key: `nodo-${r.offerId}`, source: r.providerName, color: providerColor(nodoProviders, r.providerId), logo: providerLogo(r.providerName), name: r.name, brand: r.brand, imageUrl: r.imageUrl, url: r.nodoUrl, stock: r.stock, inStock: r.inStock, stale: r.stale, priceCents: r.costIvaCents, priceLabel: "costo + IVA", raw: { kind: "nodo", r },
       })),
     ];
-  }, [pickerQuery, products, pickerMatches, sel.own, catalogPickerMatches, webWanted, web.items, nodoWanted, nodo.items, nodoProviders]);
+  }, [pickerQuery, products, pickerMatches, sel.own, sel.acustock, catalogPickerMatches, webWanted, web.items, nodoWanted, nodo.items, nodoProviders]);
 
   function addBrowserPicks(picked: BrowserItem<BrowserPick>[]) {
     setBrowserOpen(false);
@@ -1830,7 +1831,11 @@ export function QuotesView({
 
   const pickerOptions = useMemo((): PickerOption[] => {
     const opts: PickerOption[] = [];
-    if (!sel.own) return opts;
+    if (!sel.own && !sel.acustock) return opts;
+    // Cada fuente con su botón: «Mis productos» trae los propios y «AcuStock» el catálogo de AcuStock.
+    const ownMatches = sel.own ? pickerMatches : [];
+    const ownSuggestions = sel.own ? lineSuggestions : [];
+    const catalogMatches = sel.acustock ? catalogPickerMatches : [];
     const hasQuery = Boolean(pickerQuery.trim());
     const priceOf = (cents: string | null | undefined) => {
       try {
@@ -1847,22 +1852,22 @@ export function QuotesView({
     if (pickingLineId) {
       if (!hasQuery) {
         const seen = new Set<string>();
-        for (const product of [...lineSuggestions, ...pickerMatches]) {
+        for (const product of [...ownSuggestions, ...ownMatches]) {
           if (seen.has(product.id)) continue;
           seen.add(product.id);
           opts.push({ kind: "product", product });
         }
-        for (const product of catalogPickerMatches) opts.push({ kind: "catalog", product });
+        for (const product of catalogMatches) opts.push({ kind: "catalog", product });
         return opts;
       }
       const seen = new Set<string>();
       const merged: Merged[] = [];
-      for (const product of pickerMatches) {
+      for (const product of ownMatches) {
         if (seen.has(product.id)) continue;
         seen.add(product.id);
         merged.push({ kind: "product", product, price: priceOf(product.salePriceCents) });
       }
-      for (const product of catalogPickerMatches) {
+      for (const product of catalogMatches) {
         merged.push({ kind: "catalog", product, price: priceOf(product.salePriceCents ?? product.priceCents) });
       }
       merged.sort((a, b) => (a.price < b.price ? -1 : a.price > b.price ? 1 : 0));
@@ -1874,12 +1879,12 @@ export function QuotesView({
     for (const combo of pickerComboMatches) opts.push({ kind: "combo", combo });
     const seen = new Set<string>();
     const merged: Merged[] = [];
-    for (const product of pickerMatches) {
+    for (const product of ownMatches) {
       if (seen.has(product.id)) continue;
       seen.add(product.id);
       merged.push({ kind: "product", product, price: priceOf(product.salePriceCents) });
     }
-    for (const product of catalogPickerMatches) {
+    for (const product of catalogMatches) {
       merged.push({ kind: "catalog", product, price: priceOf(product.salePriceCents ?? product.priceCents) });
     }
     merged.sort((a, b) => (a.price < b.price ? -1 : a.price > b.price ? 1 : 0));
@@ -1888,6 +1893,7 @@ export function QuotesView({
     return opts;
   }, [
     sel.own,
+    sel.acustock,
     pickingLineId,
     pickerQuery,
     pickerComboMatches,
@@ -3226,7 +3232,7 @@ export function QuotesView({
                 ) : null}
               </div>
 
-              {pickerOpen && ((sel.own && (pickerQuery.trim() || pickingLineId)) || nodoWanted || webWanted) ? (
+              {pickerOpen && (((sel.own || sel.acustock) && (pickerQuery.trim() || pickingLineId)) || nodoWanted || webWanted) ? (
                 <div className="picker-stack">
                   <button type="button" className="pb-viewall" onMouseDown={(e) => e.preventDefault()} onClick={() => setBrowserOpen(true)}>
                     ⊞ VER TODOS
@@ -3301,7 +3307,7 @@ export function QuotesView({
                 </div>
               ) : null}
 
-              {sel.own && pickerOpen && (pickerQuery.trim() || pickingLineId) ? (
+              {(sel.own || sel.acustock) && pickerOpen && (pickerQuery.trim() || pickingLineId) ? (
                 <div className="picker-results" role="listbox">
                   {pickerComboMatches.length > 0 ? (
                     <div className="picker-section">
