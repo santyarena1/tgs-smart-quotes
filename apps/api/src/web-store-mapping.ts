@@ -18,6 +18,10 @@ export type WebResult = {
   inStock: boolean;
   url: string | null;
   imageUrl: string | null;
+  /** Costo real con IVA del catálogo AcuStock para ese SKU (centavos), si se conoce. Nunca el precio de la web. */
+  acustockCostCents?: string | null;
+  /** IVA de AcuStock para ese SKU (1050 = 10,5 %). */
+  acustockIvaBps?: number | null;
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -47,4 +51,14 @@ export function mapWooProduct(p: WooProduct): WebResult | null {
     url: p.permalink ?? null,
     imageUrl: p.images?.[0]?.thumbnail ?? p.images?.[0]?.src ?? null,
   };
+}
+
+/** Le pone a cada resultado de la web el costo real de AcuStock por SKU (sin costo cargado o sin SKU: null). */
+export function withAcustockCost(items: WebResult[], costs: Array<{ mpn: string; costCents: bigint | null; ivaBps: number | null }>): WebResult[] {
+  const bySku = new Map(costs.map((c) => [c.mpn, c]));
+  return items.map((item) => {
+    const hit = item.sku ? bySku.get(item.sku) : undefined;
+    const cost = hit?.costCents && hit.costCents > 0n ? hit.costCents.toString() : null;
+    return { ...item, acustockCostCents: cost, acustockIvaBps: cost ? hit?.ivaBps ?? null : null };
+  });
 }

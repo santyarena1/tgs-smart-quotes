@@ -1,7 +1,8 @@
 import { BadGatewayException, Controller, Get, Query } from "@nestjs/common";
 import { z } from "zod";
+import { db } from "@tgs/database";
 import { ZodPipe } from "./infrastructure.js";
-import { mapWooProduct, type WebResult, type WooProduct } from "./web-store-mapping.js";
+import { mapWooProduct, withAcustockCost, type WebResult, type WooProduct } from "./web-store-mapping.js";
 
 /** Productos publicados en la tienda web (WooCommerce Store API, pública). */
 const STORE_URL = "https://thegamershop.com.ar";
@@ -65,6 +66,13 @@ const searchSchema = z.object({ q: z.string().trim().min(2).max(120) }).strict()
 export class WebStoreController {
   @Get("search")
   async search(@Query(new ZodPipe(searchSchema)) query: z.infer<typeof searchSchema>) {
-    return { items: await searchStore(query.q) };
+    const items = await searchStore(query.q);
+    // El costo de cada producto sale del catálogo AcuStock (mismo SKU que la web). Sin SKU o sin costo: queda null y el
+    // presupuesto pide cargarlo, en vez de poner costo = venta.
+    const skus = [...new Set(items.map((i) => i.sku).filter((sku): sku is string => Boolean(sku)))];
+    const costs = skus.length
+      ? await db.acustockProduct.findMany({ where: { mpn: { in: skus } }, select: { mpn: true, costCents: true, ivaBps: true } })
+      : [];
+    return { items: withAcustockCost(items, costs) };
   }
 }

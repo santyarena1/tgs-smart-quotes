@@ -9,8 +9,14 @@ type CatalogItem = {
   mpn: string;
   title: string;
   description: string;
+  /** Venta web de AcuStock. */
   priceCents: string;
   salePriceCents: string | null;
+  /** Costo real con IVA de AcuStock (null = sin costo cargado allá). */
+  costCents?: string | null;
+  costOrigin?: string | null;
+  /** Publicado en la tienda web según AcuStock (null = sin dato). */
+  webPublished?: boolean | null;
   stockQuantity: number;
   availability: string;
   brand: string | null;
@@ -61,6 +67,7 @@ export function AcustockCatalogView() {
   const [productType, setProductType] = useState("");
   const [brand, setBrand] = useState("");
   const [availability, setAvailability] = useState("");
+  const [published, setPublished] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [sort, setSort] = useState("price_asc");
@@ -82,7 +89,7 @@ export function AcustockCatalogView() {
     try {
       const response = await api<CatalogResponse>("/catalog", {
         query: {
-          q: query, productType, brand, availability, minPrice, maxPrice, sort, page,
+          q: query, productType, brand, availability, published, minPrice, maxPrice, sort, page,
           pageSize: PAGE_SIZE,
         },
         signal,
@@ -100,7 +107,7 @@ export function AcustockCatalogView() {
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [availability, brand, maxPrice, minPrice, page, productType, query, sort]);
+  }, [availability, brand, maxPrice, minPrice, page, productType, published, query, sort]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -151,6 +158,16 @@ export function AcustockCatalogView() {
             <option key={value} value={value}>{availabilityLabel(value)}</option>
           ))}
         </select>
+        <select
+          value={published}
+          onChange={(event) => { setPublished(event.target.value); setPage(1); }}
+          aria-label="Publicación en la web"
+          style={{ width: "auto" }}
+        >
+          <option value="">Publicados y no publicados</option>
+          <option value="si">Publicados en la web</option>
+          <option value="no">No publicados</option>
+        </select>
         <input
           type="number"
           min="0"
@@ -189,7 +206,7 @@ export function AcustockCatalogView() {
         <EmptyState icon="⌕" title="Sin resultados">
           {lastSyncedAt
             ? "No encontramos productos con esos filtros."
-            : "El catálogo de AcuStock ya no se actualiza: no hay productos guardados."}
+            : "Todavía no se leyó el catálogo de AcuStock: cargá la conexión en Configuración › AcuStock."}
         </EmptyState>
       ) : (
         <>
@@ -198,7 +215,7 @@ export function AcustockCatalogView() {
               <thead>
                 <tr>
                   <th>Imagen</th><th>MPN</th><th>Producto</th><th>Categoría</th><th>Marca</th>
-                  <th>Precio</th><th>Stock</th><th>Disponibilidad</th>
+                  <th>Costo AcuStock</th><th>Venta web</th><th>Stock</th><th>Disponibilidad</th>
                   <th>Entrega / proveedor</th><th>Peso y medidas</th>
                 </tr>
               </thead>
@@ -226,7 +243,15 @@ export function AcustockCatalogView() {
                     <td>{item.productType ?? "—"}</td>
                     <td>{item.brand ?? "—"}</td>
                     <td className="num">
-                      {item.salePriceCents ? (
+                      {item.costCents ? (
+                        <>
+                          <strong>{formatArs(item.costCents)}</strong>
+                          <span className="cell-sub">con IVA{item.costOrigin === "reposicion" ? " · reposición" : ""}</span>
+                        </>
+                      ) : <span className="muted">sin costo</span>}
+                    </td>
+                    <td className="num">
+                      {BigInt(item.priceCents || "0") <= 0n ? <span className="muted">—</span> : item.salePriceCents && item.salePriceCents !== item.priceCents ? (
                         <>
                           <span className="cell-sub" style={{ textDecoration: "line-through" }}>
                             {formatArs(item.priceCents)}
@@ -240,6 +265,8 @@ export function AcustockCatalogView() {
                       <Pill tone={item.stockQuantity > 0 ? "ok" : "neutral"}>
                         {availabilityLabel(item.availability)}
                       </Pill>
+                      {item.webPublished === false ? <span className="cell-sub">No publicado en la web</span> : null}
+                      {item.webPublished === true ? <span className="cell-sub">Publicado en la web</span> : null}
                     </td>
                     <td>
                       {item.tags.length

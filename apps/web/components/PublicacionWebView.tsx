@@ -19,6 +19,13 @@ import {
 import { IntegrationsCard } from "./IntegrationsCard";
 import { QuoteWebEditor } from "./QuoteWebEditor";
 import { EMPTY_PUBLICATION, loadPublication, publicationStatusLabel, publicationStatusTone, type Publication } from "./publication";
+import { AcustockPcPanel, webStateTone } from "./AcustockPcPanel";
+
+/** Estado de cada PC en AcuStock (con la clave de escritura cargada, las PCs se publican solo por AcuStock). */
+type AcustockPcs = {
+  writeConfigured: boolean;
+  items: Record<string, { acustockId: number | null; webState: string | null; webStateText: string | null; link: string | null; versionSent: number | null; lastError: string | null }>;
+};
 
 type WordpressConfig = {
   wpBaseUrl: string;
@@ -76,6 +83,11 @@ export function PublicacionWebView() {
   const [busyQuoteId, setBusyQuoteId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
+  const [acustock, setAcustock] = useState<AcustockPcs>({ writeConfigured: false, items: {} });
+  const [acustockQuoteId, setAcustockQuoteId] = useState<string | null>(null);
+  const loadAcustock = useCallback(async () => {
+    setAcustock(await api<AcustockPcs>("/acustock/pcs").catch(() => ({ writeConfigured: false, items: {} })));
+  }, []);
 
   const loadConfig = useCallback(async () => {
     setConfigLoading(true);
@@ -107,12 +119,13 @@ export function PublicacionWebView() {
       // Una sola petición para todas: una por PC pasaba el rate limit.
       const all = await api<Record<string, Publication>>("/external-module/publications").catch(() => ({}) as Record<string, Publication>);
       setPublications(Object.fromEntries(pcQuotes.map((quote) => [quote.id, all[quote.id] ?? EMPTY_PUBLICATION] as const)));
+      void loadAcustock();
     } catch (err) {
       setQuotesError(errorMessage(err));
     } finally {
       setQuotesLoading(false);
     }
-  }, []);
+  }, [loadAcustock]);
 
   const testConnection = useCallback(async () => {
     setTesting(true);
@@ -360,6 +373,13 @@ export function PublicacionWebView() {
           </div>
         </div>
 
+        {acustock.writeConfigured ? (
+          <Alert tone="info">
+            Las PCs se publican por AcuStock: el botón «AcuStock» de cada PC la crea o actualiza allá (con el precio del
+            presupuesto) y la publica o despublica. Por WordPress solo queda «Despublicar», para sacar las que ya estaban.
+          </Alert>
+        ) : null}
+
         <Tabs<FilterId>
           tabs={[
             { id: "todos", label: `Todas (${counts.total})` },
@@ -398,6 +418,8 @@ export function PublicacionWebView() {
               const rowErr = rowError[quote.id];
               const isPublished = publication?.status === "PUBLISHED";
               const isStale = Boolean(isPublished && publication?.isStale);
+              const viaAcustock = acustock.writeConfigured;
+              const acu = acustock.items[quote.id];
               return (
                 <article key={quote.id} className="card card-pad">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
@@ -441,25 +463,42 @@ export function PublicacionWebView() {
                       </div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                      <Pill tone={publicationStatusTone(publication)}>{publicationStatusLabel(publication)}</Pill>
+                      {viaAcustock ? (
+                        isPublished ? <Pill tone="warn">WordPress: {publicationStatusLabel(publication)}</Pill> : null
+                      ) : (
+                        <Pill tone={publicationStatusTone(publication)}>{publicationStatusLabel(publication)}</Pill>
+                      )}
                       {isPublished && publication?.url ? (
                         <a href={publication.url} target="_blank" rel="noreferrer">
                           Ver en la tienda
                         </a>
                       ) : null}
-                      <button type="button" className="btn-dark btn-sm" onClick={() => setEditingQuoteId(quote.id)}>
-                        {isPublished ? "Abrir" : "Preparar y publicar"}
+                      {viaAcustock ? (
+                        <>
+                          {acu?.acustockId ? (
+                            <Pill tone={webStateTone(acu.webState)}>AcuStock: {acu.webStateText ?? "creada, sin publicar"}</Pill>
+                          ) : (
+                            <Pill tone="neutral">AcuStock: sin crear</Pill>
+                          )}
+                          {acu?.link ? <a href={acu.link} target="_blank" rel="noreferrer">Ver en la tienda</a> : null}
+                          <button type="button" className="btn-dark btn-sm" onClick={() => setAcustockQuoteId(quote.id)}>
+                            AcuStock
+                          </button>
+                        </>
+                      ) : null}
+                      <button type="button" className={viaAcustock ? "btn-ghost btn-sm" : "btn-dark btn-sm"} onClick={() => setEditingQuoteId(quote.id)}>
+                        {viaAcustock ? "Contenido web" : isPublished ? "Abrir" : "Preparar y publicar"}
                       </button>
-                      {isStale ? (
+                      {isStale && !viaAcustock ? (
                         <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => void publish(quote)}>
                           {busy ? "Actualizando…" : "Actualizar la tienda"}
                         </button>
                       ) : null}
                       {isPublished ? (
                         <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => void unpublish(quote)}>
-                          {busy ? "Despublicando…" : "Despublicar"}
+                          {busy ? "Despublicando…" : viaAcustock ? "Despublicar de WordPress" : "Despublicar"}
                         </button>
-                      ) : (
+                      ) : viaAcustock ? null : (
                         <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => void publish(quote)}>
                           {busy ? "Publicando…" : "Publicar sin preparar"}
                         </button>
@@ -467,6 +506,11 @@ export function PublicacionWebView() {
                     </div>
                   </div>
 
+                  {acu?.lastError && viaAcustock ? (
+                    <div style={{ marginTop: 10 }}>
+                      <Alert tone="error">AcuStock: {acu.lastError}</Alert>
+                    </div>
+                  ) : null}
                   {rowErr ? (
                     <div style={{ marginTop: 10 }}>
                       <Alert tone="error">{rowErr}</Alert>
@@ -485,6 +529,9 @@ export function PublicacionWebView() {
           </div>
         )}
       </section>
+      {acustockQuoteId ? (
+        <AcustockPcPanel quoteId={acustockQuoteId} onClose={() => setAcustockQuoteId(null)} onChanged={() => void loadAcustock()} />
+      ) : null}
     </div>
   );
 }

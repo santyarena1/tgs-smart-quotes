@@ -16,3 +16,19 @@ Expone las colecciones con sus presupuestos completos para que AcuStock los lea.
 **Formato.** Montos en centavos de peso como texto (`"65125000"` = $ 651.250). Porcentajes en puntos básicos (`2000` = 20 %). Fechas en ISO 8601 (UTC).
 
 **Lo que no se expone.** Datos del cliente (nombre, teléfono, DNI, CUIT, email, dirección) y el mensaje enviado al cliente.
+
+## Conexión con AcuStock (Smart Quotes lee el catálogo y publica PCs)
+
+Configuración → AcuStock → «Conexión con AcuStock»: la dirección base de la API de AcuStock (`…/api/v1`) y dos claves que genera AcuStock, guardadas cifradas (`AcustockCatalogSettings.tokenEnc` y `writeTokenEnc`). Solo administradores. Rutas de administración: `GET/PUT/DELETE /api/settings/acustock-catalog` y `POST /api/settings/acustock-catalog/test` (prueba la lectura pidiendo un producto y la escritura leyendo las opciones del creador; no guarda nada).
+
+**Catálogo (clave de lectura).** El worker lee `smartquotes-catalogo.php` (`@tgs/providers` › `acustock-catalog.ts`): completo al configurar, de madrugada y si cambia el dólar; los cambios (`?desde=`) cada `ACUSTOCK_CATALOG_SYNC_HOURS` horas (3 por defecto) en horario de local; páginas de 200 con pausa, porque el hosting de AcuStock corta con muchas conexiones. Guarda en `AcustockProduct` el costo con y sin IVA, la venta web (`priceCents`), el stock, si está publicado (`webPublished`) y el id de AcuStock. `GET /api/catalog` acepta `published=si|no`.
+
+**PCs armadas (clave de escritura).** `@tgs/providers` › `acustock-pcs.ts` y `apps/api/src/acustock-pcs.ts`:
+
+- `GET /api/quotes/{id}/acustock-pc`: estado de la PC y, por cada ítem de la versión activa, el producto de AcuStock elegido antes o sugerido por nombre (misma lógica que el Presupuesto Web; el SKU guardado del presupuesto web manda). El armado y la garantía se marcan «no va».
+- `POST /api/quotes/{id}/acustock-pc/preview`: vista previa de AcuStock (`calcular: true`), no guarda nada.
+- `POST /api/quotes/{id}/acustock-pc`: crea o actualiza la PC con `referencia_externa` = id del presupuesto (un reenvío nunca duplica), `precio_modo: fijo` y `precio_fijo` = precio efectivo de la versión activa.
+- `POST /api/quotes/{id}/acustock-pc/publish` (`{ publishAnyway }`), `/unpublish` y `/refresh`.
+- `GET /api/acustock/pcs`: estado de todas las PCs de una vez, para el listado de Publicación Web.
+
+Lo que se sabe de cada PC queda en `AcustockPc` (id y SKU en AcuStock, piezas elegidas, última respuesta, estado en la web, link, versión enviada, último error). Con la clave de escritura cargada, `POST /api/external-module/quote-families/{id}/publish` responde 409 y «Preparar y publicar» prepara sin publicar por WordPress: las PCs se publican solo por AcuStock. Despublicar por WordPress sigue disponible.
