@@ -8,6 +8,15 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.28.1",
+    date: "2026-12-05",
+    title: "AcuStock: leer el catálogo ahora",
+    items: [
+      "Configuración → AcuStock: botón «Leer el catálogo ahora», que trae el catálogo completo en el momento sin esperar la lectura automática",
+      "Mientras se lee aparece «Leyendo el catálogo de AcuStock…» y la pantalla se actualiza sola hasta que termina; si falla, el error queda a la vista",
+    ],
+  },
+  {
     version: "0.28.0",
     date: "2026-12-05",
     title: "AcuStock: catálogo con costo y PCs armadas desde los presupuestos",
