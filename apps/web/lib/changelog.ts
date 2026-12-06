@@ -8,6 +8,17 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.28.2",
+    date: "2026-12-05",
+    title: "AcuStock en el buscador de presupuestos",
+    items: [
+      "El buscador tiene la fuente «AcuStock» propia (celeste), al lado de Mis productos, Web y los distribuidores: se prende, se apaga o se deja sola con doble clic. Antes los productos de AcuStock salían escondidos dentro de Mis productos",
+      "Una pieza de AcuStock entra con el costo real de AcuStock y la venta web como precio",
+      "En CREAR PRESUPUESTO WEB el buscador trae AcuStock y la Web",
+      "También en LITE (los dos buscadores) y en «Cambiar producto»",
+    ],
+  },
+  {
     version: "0.28.1",
     date: "2026-12-05",
     title: "AcuStock: leer el catálogo ahora",
