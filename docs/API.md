@@ -26,9 +26,11 @@ Configuración → AcuStock → «Conexión con AcuStock»: la dirección base d
 **PCs armadas (clave de escritura).** `@tgs/providers` › `acustock-pcs.ts` y `apps/api/src/acustock-pcs.ts`:
 
 - `GET /api/quotes/{id}/acustock-pc`: estado de la PC y, por cada ítem de la versión activa, el producto de AcuStock elegido antes o sugerido por nombre (misma lógica que el Presupuesto Web; el SKU guardado del presupuesto web manda). El armado y la garantía se marcan «no va».
-- `POST /api/quotes/{id}/acustock-pc/preview`: vista previa de AcuStock (`calcular: true`), no guarda nada.
-- `POST /api/quotes/{id}/acustock-pc`: crea o actualiza la PC con `referencia_externa` = id del presupuesto (un reenvío nunca duplica), `precio_modo: fijo` y `precio_fijo` = precio efectivo de la versión activa.
-- `POST /api/quotes/{id}/acustock-pc/publish` (`{ publishAnyway }`), `/unpublish` y `/refresh`.
+- `POST /api/quotes/{id}/acustock-pc/preview`: vista previa de AcuStock (`calcular: true`), no guarda nada. Devuelve `pc` (con `imagen_sq` y `publicado_web_sq` por pieza, del catálogo guardado) y `existingId` (la PC que ya tiene AcuStock con esa referencia, o null).
+- `POST /api/quotes/{id}/acustock-pc`: crea o actualiza la PC con `referencia_externa` = id del presupuesto (un reenvío nunca duplica). Cuerpo: `name`/`suggestName`, `pieces[]` (con `freeStock` = stock libre), `priceMode` (`fijo` por defecto con el efectivo de la versión activa, u otro `fixedPriceCents`; `suma` con `assembly` `{type:"monto",cents}` o `{type:"pct",pct}`), `categoryId`, `description` (`auto`, `auto_forzar` o `manual` con `text`/`short`), `publish`, `publishAnyway`, `useImage`. Responde `pc`, `created` y `detail` (la PC completa de AcuStock).
+- `POST /api/quotes/{id}/acustock-pc/publish` (`{ publishAnyway }`), `/unpublish` (responden también `send`: qué pasó con el envío a la tienda) y `/refresh`.
+- `GET /api/acustock/pc-options`: categorías y tipos de armado de AcuStock (`smartquotes-opciones.php`, 5 minutos en caché).
+- Errores: `{ message, kind, problems[] }` en castellano (`kind`: invalid, network, busy, auth, store, missing, other); cada problema trae `label` (el campo o el nombre de la pieza) y `message`. Los cortes de red se reintentan dos veces; un 429 no (la pantalla ofrece «Reintentar» con cuenta regresiva).
 - `GET /api/acustock/pcs`: estado de todas las PCs de una vez, para el listado de Publicación Web.
 
 Lo que se sabe de cada PC queda en `AcustockPc` (id y SKU en AcuStock, piezas elegidas, última respuesta, estado en la web, link, versión enviada, último error). Con la clave de escritura cargada, `POST /api/external-module/quote-families/{id}/publish` responde 409 y «Preparar y publicar» prepara sin publicar por WordPress: las PCs se publican solo por AcuStock. Despublicar por WordPress sigue disponible.

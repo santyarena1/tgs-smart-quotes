@@ -52,6 +52,7 @@ import { ReplaceProductModal, type ReplacePick } from "./ReplaceProductModal";
 import { LiteNewProduct } from "../lite/LiteNewProduct";
 import { copyInsteadNotice } from "../lib/collection-protection";
 import { currentProtectedCollections } from "../lib/collection-protection-api";
+import { AcustockPcPanel } from "./AcustockPcPanel";
 import { CustomerEditorModal } from "./CustomerEditorModal";
 import { providerLogo, WEB_LOGO } from "../lib/nodo-logos";
 import { getActiveVersion, getQuoteItems } from "../lib/types";
@@ -422,6 +423,12 @@ export function QuotesView({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Quote | null>(null);
+  /** «PC en AcuStock» (con la clave de escritura cargada): crear o actualizar la PC armada de este presupuesto. */
+  const [acustockWrite, setAcustockWrite] = useState(false);
+  const [acustockPcOpen, setAcustockPcOpen] = useState(false);
+  useEffect(() => {
+    void api<{ writeConfigured: boolean }>("/acustock/pcs").then((r) => setAcustockWrite(r.writeConfigured)).catch(() => setAcustockWrite(false));
+  }, []);
 
   const [internalName, setInternalName] = useState("");
   const [customerId, setCustomerId] = useState("");
@@ -2925,6 +2932,11 @@ export function QuotesView({
               ) : null}
             </span>
             <span className="spacer" />
+            {detail && detail.isBuiltPc && acustockWrite ? (
+              <button type="button" className="btn-ghost" disabled={busy} onClick={() => setAcustockPcOpen(true)} title="Crear o actualizar esta PC armada en AcuStock y publicarla en la web">
+                PC en AcuStock
+              </button>
+            ) : null}
             {detail ? (
               <button type="button" className="btn-ghost" disabled={busy} onClick={() => void duplicateQuote()} title="Crea un presupuesto nuevo con los mismos productos y precios">
                 Duplicar
@@ -4365,6 +4377,8 @@ export function QuotesView({
         </div>
         <strong>Total: {formatArs(previewVersion?.totalSaleCents)}</strong>
       </Modal>
+
+      {acustockPcOpen && detail ? <AcustockPcPanel quoteId={detail.id} onClose={() => setAcustockPcOpen(false)} /> : null}
 
       <WebQuoteModal
         open={webOpen}

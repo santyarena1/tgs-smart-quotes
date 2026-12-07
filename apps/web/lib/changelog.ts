@@ -8,6 +8,19 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.29.0",
+    date: "2026-12-07",
+    title: "PC armada a AcuStock, paso a paso",
+    items: [
+      "Mandar una PC a AcuStock ahora es un paso guiado en tres partes: Piezas, Datos de la PC y Revisar y mandar. Se abre desde Publicación Web («Crear en AcuStock» o «Actualizar en AcuStock») y también desde el presupuesto, con el botón «PC en AcuStock»",
+      "Piezas: cada ítem del presupuesto muestra el producto de AcuStock elegido con su foto, stock y venta web. Se cambia con «Cambiar» (sugeridos o buscador), se saca con «No va» y se puede marcar «Vender sin stock» para que esa pieza no frene la publicación. Si una pieza no está publicada en la web, avisa que se va a publicar solo para armado",
+      "Datos de la PC: nombre editable con «Sugerir nombre» (lo arma AcuStock con las fichas), precio del presupuesto, otro precio fijo o suma de piezas + armado (en pesos o en %), categoría de la web, publicarla ya o guardarla sin publicar, descripción automática o escrita a mano y la foto del presupuesto",
+      "Revisar y mandar: antes de guardar, AcuStock calcula el precio final, el armado, el costo, la ganancia, cuántas PCs se pueden armar con el stock de hoy y los avisos de stock, compatibilidad y margen, explicados en castellano. Si la PC ya existe en AcuStock, avisa que se van a pisar los cambios hechos allá",
+      "Después de mandar queda claro en qué terminó: creada, actualizada, publicada en la web o «No se publicó: faltan piezas con stock», con los botones «Publicar igual», «Ver en la web» y «Abrir en AcuStock»",
+      "Si AcuStock rechaza algo, se ve qué pieza o qué dato falla y se va directo a corregirlo. Si se corta la conexión se reintenta solo, y si AcuStock pide esperar aparece «Reintentar» con la cuenta regresiva",
+    ],
+  },
+  {
     version: "0.28.2",
     date: "2026-12-05",
     title: "AcuStock en el buscador de presupuestos",

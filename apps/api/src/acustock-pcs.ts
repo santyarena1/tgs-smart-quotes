@@ -4,19 +4,25 @@
  * (no por WordPress) cuando la clave de escritura de AcuStock está cargada.
  * Cliente de AcuStock: @tgs/providers acustock-pcs. Nada se manda solo: cada acción sale de un botón.
  */
-import { BadGatewayException, BadRequestException, Body, Controller, Get, NotFoundException, Param, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpException, NotFoundException, Param, Post } from "@nestjs/common";
 import { z } from "zod";
 import { idSchema } from "@tgs/contracts";
 import { db, Prisma } from "@tgs/database";
 import {
   AcustockError,
+  acustockEditorUrl,
+  buildAcustockPcBody,
   getAcustockPc,
+  getAcustockPcOptions,
+  mergeAcustockPieces,
   pcSummary,
+  pesosToCents,
   previewAcustockPc,
   saveAcustockPc,
   setAcustockPcPublished,
   type AcustockPcInput,
 } from "@tgs/providers";
+import { acustockErrorBody, acustockErrorText, throwAcustockError, type PieceContext } from "./acustock-pc-errors.js";
 import { CurrentUser, jsonSafe, ZodPipe, type RequestUser } from "./infrastructure.js";
 
 /* ————— sugerencia de producto por nombre (misma lógica que el Presupuesto Web: apps/web/lib/web-quote.ts) ————— */
@@ -67,7 +73,22 @@ const isMatch = (name: string, score: number) => score >= (modelTokens(tokens(na
 const NOT_A_PIECE_RE = /^\s*(armado\b|garant[ií]a extendida)|pc armada|servicio de armado/i;
 export const isNotAPiece = (name: string) => NOT_A_PIECE_RE.test(name);
 
-type Candidate = { acustockId: number; sku: string; name: string; stock: number; webPriceCents: string; costCents: string | null; published: boolean | null; score: number };
+type Candidate = { acustockId: number; sku: string; name: string; stock: number; webPriceCents: string; costCents: string | null; published: boolean | null; imageUrl: string | null; score: number };
+
+const CANDIDATE_SELECT = { acustockId: true, mpn: true, title: true, stockQuantity: true, priceCents: true, costCents: true, webPublished: true, imageUrl: true } as const;
+type CandidateRow = { acustockId: number | null; mpn: string; title: string; stockQuantity: number; priceCents: bigint; costCents: bigint | null; webPublished: boolean | null; imageUrl: string | null };
+
+const toCandidate = (r: CandidateRow, score: number): Candidate => ({
+  acustockId: r.acustockId!,
+  sku: r.mpn,
+  name: r.title,
+  stock: r.stockQuantity,
+  webPriceCents: r.priceCents.toString(),
+  costCents: r.costCents?.toString() ?? null,
+  published: r.webPublished,
+  imageUrl: r.imageUrl && /^https:\/\//i.test(r.imageUrl) ? r.imageUrl : null,
+  score,
+});
 
 export async function candidatesFor(name: string): Promise<Candidate[]> {
   const list = tokens(name);
@@ -76,26 +97,17 @@ export async function candidatesFor(name: string): Promise<Candidate[]> {
   const words = [...new Set(list.filter((t) => /^[a-z]{4,}$/.test(t)))].sort((a, b) => b.length - a.length).slice(0, 2);
   // De la búsqueda más precisa a la más amplia; la primera que trae algo manda.
   const attempts = [[...models, ...words], models, words, ...words.map((w) => [w])].filter((w) => w.length);
-  let rows: Array<{ acustockId: number | null; mpn: string; title: string; stockQuantity: number; priceCents: bigint; costCents: bigint | null; webPublished: boolean | null }> = [];
+  let rows: CandidateRow[] = [];
   for (const attempt of attempts) {
     rows = await db.acustockProduct.findMany({
       where: { acustockId: { not: null }, availability: { not: "discontinued" }, AND: attempt.map((w) => ({ title: { contains: w, mode: "insensitive" as const } })) },
-      select: { acustockId: true, mpn: true, title: true, stockQuantity: true, priceCents: true, costCents: true, webPublished: true },
+      select: CANDIDATE_SELECT,
       take: 200,
     });
     if (rows.some((r) => isMatch(name, matchScore(name, r.title, r.mpn)))) break;
   }
   return rows
-    .map((r) => ({
-      acustockId: r.acustockId!,
-      sku: r.mpn,
-      name: r.title,
-      stock: r.stockQuantity,
-      webPriceCents: r.priceCents.toString(),
-      costCents: r.costCents?.toString() ?? null,
-      published: r.webPublished,
-      score: matchScore(name, r.title, r.mpn),
-    }))
+    .map((r) => toCandidate(r, matchScore(name, r.title, r.mpn)))
     .filter((c) => isMatch(name, c.score))
     // El más parecido; a igualdad, con stock y después el más barato.
     .sort((a, b) => b.score - a.score || Number(b.stock > 0) - Number(a.stock > 0) || Number(BigInt(a.webPriceCents) - BigInt(b.webPriceCents)))
@@ -104,7 +116,7 @@ export async function candidatesFor(name: string): Promise<Candidate[]> {
 
 /* ————— presupuesto → piezas ————— */
 
-type SavedPiece = { itemName: string; quantity: number; productId: number | null; sku: string | null; productName: string | null; skip: boolean };
+type SavedPiece = { itemName: string; quantity: number; productId: number | null; sku: string | null; productName: string | null; skip: boolean; freeStock?: boolean };
 
 const savedPieces = (raw: unknown): SavedPiece[] => (Array.isArray(raw) ? (raw as SavedPiece[]) : []);
 
@@ -130,12 +142,40 @@ function webSkus(webMeta: unknown): Map<string, string> {
 
 const https = (url: string | null | undefined) => (url && /^https:\/\//i.test(url) ? url : null);
 
-function linkView(row: { acustockId: number | null; sku: string | null; name: string | null; webState: string | null; webStateText: string | null; link: string | null; versionSent: number | null; lastPushedAt: Date | null; lastCheckedAt: Date | null; lastError: string | null; lastResponse: unknown } | null) {
+type PcRow = { acustockId: number | null; sku: string | null; name: string | null; webState: string | null; webStateText: string | null; link: string | null; versionSent: number | null; lastPushedAt: Date | null; lastCheckedAt: Date | null; lastError: string | null; lastResponse: unknown };
+
+function linkView(row: PcRow | null, base: string | null) {
   if (!row) return null;
-  return jsonSafe({ ...row, lastResponse: row.lastResponse ?? null });
+  return jsonSafe({ ...row, lastResponse: row.lastResponse ?? null, editorUrl: row.acustockId ? acustockEditorUrl(base, row.acustockId) : null });
+}
+
+async function acustockBase(): Promise<string | null> {
+  const s = await db.acustockCatalogSettings.findUnique({ where: { id: "singleton" }, select: { baseUrl: true } });
+  return s?.baseUrl ?? null;
+}
+
+/**
+ * Suma a cada pieza que devuelve AcuStock la foto y si está publicada en la web, del catálogo guardado en Smart Quotes
+ * (AcuStock no los manda en la PC). Una pieza no publicada se publica solo para armado cuando sale la PC.
+ */
+async function withCatalogInfo(pc: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const piezas = Array.isArray(pc.piezas) ? (pc.piezas as Array<Record<string, unknown>>) : [];
+  const ids = piezas.flatMap((p) => (typeof p.producto_id === "number" ? [p.producto_id] : []));
+  if (!ids.length) return pc;
+  const rows = await db.acustockProduct.findMany({ where: { acustockId: { in: ids } }, select: { acustockId: true, imageUrl: true, webPublished: true } });
+  const byId = new Map(rows.map((r) => [r.acustockId!, r]));
+  return {
+    ...pc,
+    piezas: piezas.map((p) => {
+      const r = typeof p.producto_id === "number" ? byId.get(p.producto_id) : undefined;
+      return { ...p, imagen_sq: https(r?.imageUrl) , publicado_web_sq: r?.webPublished ?? null };
+    }),
+  };
 }
 
 /* ————— API ————— */
+
+const digits = z.string().regex(/^\d{1,15}$/, "Monto inválido");
 
 const pieceSchema = z.object({
   itemName: z.string().trim().min(1).max(500),
@@ -145,6 +185,17 @@ const pieceSchema = z.object({
   freeStock: z.boolean().optional(),
 }).strict();
 
+const assemblySchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("monto"), cents: digits }).strict(),
+  z.object({ type: z.literal("pct"), pct: z.number().min(0).max(100) }).strict(),
+]);
+
+const descriptionSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("auto") }).strict(),
+  z.object({ mode: z.literal("auto_forzar") }).strict(),
+  z.object({ mode: z.literal("manual"), text: z.string().max(20_000), short: z.string().max(400).nullable().optional() }).strict(),
+]);
+
 const pcBodySchema = z.object({
   name: z.string().trim().max(250).nullable(),
   suggestName: z.boolean(),
@@ -152,19 +203,19 @@ const pcBodySchema = z.object({
   publishAnyway: z.boolean().nullable(),
   useImage: z.boolean(),
   pieces: z.array(pieceSchema).min(1).max(60),
+  /** «fijo» por defecto: el efectivo del presupuesto, salvo que venga otro precio. */
+  priceMode: z.enum(["fijo", "suma"]).optional(),
+  /** Otro precio fijo en centavos; null = el del presupuesto. */
+  fixedPriceCents: digits.nullable().optional(),
+  assembly: assemblySchema.nullable().optional(),
+  categoryId: z.number().int().positive().nullable().optional(),
+  description: descriptionSchema.optional(),
 }).strict();
 type PcBody = z.infer<typeof pcBodySchema>;
 
 const publishSchema = z.object({ publishAnyway: z.boolean() }).strict();
 
-function translate(error: unknown): never {
-  if (error instanceof AcustockError) {
-    if (error.status === 0) throw new BadGatewayException(error.message);
-    const fields = error.fields ? Object.entries(error.fields).map(([k, v]) => `${k}: ${v}`).join(" · ") : "";
-    throw new BadRequestException(fields ? `${error.message} (${fields})` : error.message);
-  }
-  throw new BadRequestException(error instanceof Error ? error.message : String(error));
-}
+type Prepared = { input: AcustockPcInput; pieces: SavedPiece[]; version: number; context: PieceContext };
 
 @Controller("quotes")
 export class AcustockPcController {
@@ -172,7 +223,7 @@ export class AcustockPcController {
   @Get(":id/acustock-pc")
   async get(@Param("id", new ZodPipe(idSchema)) id: string) {
     const { family, version } = await loadQuote(id);
-    const settings = await db.acustockCatalogSettings.findUnique({ where: { id: "singleton" }, select: { writeTokenEnc: true, lastSyncAt: true } });
+    const settings = await db.acustockCatalogSettings.findUnique({ where: { id: "singleton" }, select: { writeTokenEnc: true, lastSyncAt: true, baseUrl: true } });
     const saved = new Map(savedPieces(family.acustockPc?.piecesJson).map((p) => [normalize(p.itemName), p]));
     const skus = webSkus(version.webMeta);
     const items = [];
@@ -183,10 +234,15 @@ export class AcustockPcController {
       // Del presupuesto web: el SKU guardado es el de AcuStock.
       const sku = skus.get(key);
       if (sku && !candidates.some((c) => c.sku === sku)) {
-        const r = await db.acustockProduct.findUnique({ where: { mpn: sku }, select: { acustockId: true, mpn: true, title: true, stockQuantity: true, priceCents: true, costCents: true, webPublished: true } });
-        if (r?.acustockId) candidates.unshift({ acustockId: r.acustockId, sku: r.mpn, name: r.title, stock: r.stockQuantity, webPriceCents: r.priceCents.toString(), costCents: r.costCents?.toString() ?? null, published: r.webPublished, score: 1 });
+        const r = await db.acustockProduct.findUnique({ where: { mpn: sku }, select: CANDIDATE_SELECT });
+        if (r?.acustockId) candidates.unshift(toCandidate(r, 1));
       }
       const prev = saved.get(key);
+      // Lo que se eligió la vez anterior y no está entre las sugerencias: se suma para que se vea con su foto y stock.
+      if (prev?.productId && !candidates.some((c) => c.acustockId === prev.productId)) {
+        const r = await db.acustockProduct.findFirst({ where: { acustockId: prev.productId }, select: CANDIDATE_SELECT });
+        if (r?.acustockId) candidates.unshift(toCandidate(r, 0));
+      }
       items.push({
         itemName: item.frozenName,
         quantity: item.quantity,
@@ -196,6 +252,7 @@ export class AcustockPcController {
         productId: prev ? prev.productId : notPiece ? null : candidates[0]?.acustockId ?? null,
         productName: prev ? prev.productName : candidates[0]?.name ?? null,
         skip: prev ? prev.skip : notPiece,
+        freeStock: Boolean(prev?.freeStock),
       });
     }
     return jsonSafe({
@@ -208,12 +265,12 @@ export class AcustockPcController {
         priceCents: version.totalSaleCents.toString(),
         imageUrl: https(family.heroImageUrl) ?? https(family.thumbnailUrl),
       },
-      pc: linkView(family.acustockPc),
+      pc: linkView(family.acustockPc, settings?.baseUrl ?? null),
       items,
     });
   }
 
-  private async input(id: string, body: PcBody): Promise<{ input: AcustockPcInput; pieces: SavedPiece[]; version: number }> {
+  private async input(id: string, body: PcBody): Promise<Prepared> {
     const { family, version } = await loadQuote(id);
     const missing = body.pieces.filter((p) => !p.skip && !p.productId).map((p) => p.itemName);
     if (missing.length) throw new BadRequestException(`Falta elegir el producto de AcuStock para: ${missing.join("; ")}. Si no va en la PC, marcalo «No va».`);
@@ -221,51 +278,75 @@ export class AcustockPcController {
     if (!ids.length) throw new BadRequestException("La PC necesita al menos una pieza de AcuStock");
     const known = await db.acustockProduct.findMany({ where: { acustockId: { in: ids } }, select: { acustockId: true, mpn: true, title: true } });
     const byId = new Map(known.map((k) => [k.acustockId!, k]));
-    const unknown = ids.filter((pid) => !byId.has(pid));
-    if (unknown.length) throw new BadRequestException(`Hay productos que no están en el catálogo de AcuStock guardado (ids ${unknown.join(", ")}). Esperá la próxima lectura del catálogo o elegí otro.`);
+    const unknown = body.pieces.filter((p) => !p.skip && p.productId && !byId.has(p.productId)).map((p) => p.itemName);
+    if (unknown.length) throw new BadRequestException(`Hay piezas que ya no están en el catálogo de AcuStock: ${unknown.join("; ")}. Elegí otro producto con «Cambiar».`);
     const pieces: SavedPiece[] = body.pieces.map((p) => {
       const k = p.productId ? byId.get(p.productId) : undefined;
-      return { itemName: p.itemName, quantity: p.quantity, productId: p.skip ? null : p.productId, sku: p.skip ? null : k?.mpn ?? null, productName: p.skip ? null : k?.title ?? null, skip: p.skip };
+      return { itemName: p.itemName, quantity: p.quantity, productId: p.skip ? null : p.productId, sku: p.skip ? null : k?.mpn ?? null, productName: p.skip ? null : k?.title ?? null, skip: p.skip, freeStock: !p.skip && Boolean(p.freeStock) };
     });
+    const sent = mergeAcustockPieces(body.pieces.flatMap((p) => (p.skip || !p.productId ? [] : [{ productId: p.productId, quantity: p.quantity, freeStock: p.freeStock }])));
     const imageUrl = body.useImage ? https(family.heroImageUrl) ?? https(family.thumbnailUrl) : null;
+    const priceMode = body.priceMode ?? "fijo";
     return {
       version: version.version,
       pieces,
+      context: sent.map((p) => ({ productId: p.productId, name: byId.get(p.productId)?.title ?? null })),
       input: {
         externalRef: family.id,
         name: body.suggestName ? null : body.name,
         suggestName: body.suggestName,
-        pieces: body.pieces.flatMap((p) => (p.skip || !p.productId ? [] : [{ productId: p.productId, quantity: p.quantity, freeStock: p.freeStock }])),
-        fixedPriceCents: version.totalSaleCents,
+        pieces: sent,
+        priceMode,
+        fixedPriceCents: priceMode === "fijo" ? (body.fixedPriceCents ? BigInt(body.fixedPriceCents) : version.totalSaleCents) : null,
+        assembly: priceMode === "suma" && body.assembly ? (body.assembly.type === "monto" ? { type: "monto", cents: BigInt(body.assembly.cents) } : body.assembly) : null,
         publish: body.publish,
         publishAnyway: body.publishAnyway,
+        categoryId: body.categoryId ?? null,
         imageUrls: imageUrl ? [imageUrl] : [],
+        description: body.description?.mode === "manual" ? { mode: "manual", text: body.description.text, short: body.description.short ?? null } : body.description,
       },
     };
   }
 
-  /** Vista previa: precio, margen, compatibilidad, stock y avisos de AcuStock, sin guardar nada. */
-  @Post(":id/acustock-pc/preview")
-  async preview(@Param("id", new ZodPipe(idSchema)) id: string, @Body(new ZodPipe(pcBodySchema)) body: PcBody) {
-    const { input } = await this.input(id, body);
+  /** Lo que la pantalla quiere mandar, validado antes de ir a AcuStock (los errores propios también van en castellano). */
+  private async prepare(id: string, body: PcBody): Promise<Prepared> {
+    const prepared = await this.input(id, body);
     try {
-      return jsonSafe({ pc: await previewAcustockPc(input) });
+      buildAcustockPcBody(prepared.input, true);
     } catch (error) {
-      translate(error);
+      throw new BadRequestException(error instanceof Error ? error.message : String(error));
     }
+    return prepared;
+  }
+
+  /**
+   * Vista previa: precio, margen, compatibilidad, stock y avisos de AcuStock, sin guardar nada. «existingId» avisa si
+   * AcuStock ya tiene una PC de este presupuesto (aunque Smart Quotes no lo sepa): mandar la actualiza.
+   */
+  @Post(":id/acustock-pc/preview")
+  async preview(@Param("id", new ZodPipe(idSchema)) id: string, @Body(new ZodPipe(pcBodySchema)) body: PcBody, @CurrentUser() user?: RequestUser) {
+    const { input, context } = await this.prepare(id, body);
+    let pc: Record<string, unknown>;
+    try {
+      pc = await previewAcustockPc(input, { actor: actorName(user) });
+    } catch (error) {
+      throwAcustockError(error, context);
+    }
+    return jsonSafe({ pc: await withCatalogInfo(pc), existingId: typeof pc.id === "number" ? pc.id : null });
   }
 
   /** Crea la PC en AcuStock o actualiza la de este presupuesto (nunca duplica). */
   @Post(":id/acustock-pc")
   async save(@Param("id", new ZodPipe(idSchema)) id: string, @Body(new ZodPipe(pcBodySchema)) body: PcBody, @CurrentUser() user: RequestUser) {
-    const { input, pieces, version } = await this.input(id, body);
-    let pc: Record<string, unknown>;
+    const { input, pieces, version, context } = await this.prepare(id, body);
+    let result: { pc: Record<string, unknown>; created: boolean };
     try {
-      pc = await saveAcustockPc(input);
+      result = await saveAcustockPc(input, { actor: actorName(user) });
     } catch (error) {
-      await this.remember(id, user.id, { piecesJson: pieces as unknown as Prisma.InputJsonValue, lastError: error instanceof Error ? error.message : String(error) });
-      translate(error);
+      await this.remember(id, user.id, { piecesJson: pieces as unknown as Prisma.InputJsonValue, lastError: acustockErrorText(error, context) });
+      throwAcustockError(error, context);
     }
+    const { pc, created } = result;
     const row = await this.remember(id, user.id, {
       ...pcSummary(pc),
       piecesJson: pieces as unknown as Prisma.InputJsonValue,
@@ -275,8 +356,8 @@ export class AcustockPcController {
       lastCheckedAt: new Date(),
       lastError: null,
     });
-    await db.auditLog.create({ data: { userId: user.id, entityType: "AcustockPc", entityId: id, action: "SAVE", metadata: { acustockId: row.acustockId, version, publish: body.publish } } });
-    return jsonSafe({ pc: linkView(row) });
+    await db.auditLog.create({ data: { userId: user.id, entityType: "AcustockPc", entityId: id, action: "SAVE", metadata: { acustockId: row.acustockId, version, publish: body.publish, created } } });
+    return jsonSafe({ pc: linkView(row, await acustockBase()), created, detail: await withCatalogInfo(pc) });
   }
 
   @Post(":id/acustock-pc/publish")
@@ -295,28 +376,35 @@ export class AcustockPcController {
     const acustockId = await this.acustockId(id);
     let pc: Record<string, unknown>;
     try {
-      pc = await getAcustockPc(acustockId);
+      pc = await getAcustockPc(acustockId, { actor: actorName(user) });
     } catch (error) {
-      translate(error);
+      throwAcustockError(error);
     }
     const row = await this.remember(id, user.id, { ...pcSummary(pc), lastResponse: pc as Prisma.InputJsonValue, lastCheckedAt: new Date(), lastError: null });
-    return jsonSafe({ pc: linkView(row) });
+    return jsonSafe({ pc: linkView(row, await acustockBase()), detail: await withCatalogInfo(pc) });
   }
 
   private async setPublished(id: string, publish: boolean, publishAnyway: boolean, user: RequestUser) {
     const acustockId = await this.acustockId(id);
-    let pc: Record<string, unknown>;
+    let result: Awaited<ReturnType<typeof setAcustockPcPublished>>;
     try {
-      pc = await setAcustockPcPublished(acustockId, publish, publishAnyway);
+      result = await setAcustockPcPublished(acustockId, publish, publishAnyway, { actor: actorName(user) });
     } catch (error) {
-      await this.remember(id, user.id, { lastError: error instanceof Error ? error.message : String(error) });
-      translate(error);
+      // 502: la tienda rechazó el cambio, pero en AcuStock quedó hecho y viene la PC con su estado nuevo.
+      const stored = error instanceof AcustockError && error.payload?.pc && typeof error.payload.pc === "object" ? (error.payload.pc as Record<string, unknown>) : null;
+      const row = await this.remember(id, user.id, {
+        ...(stored ? { ...pcSummary(stored), lastResponse: stored as Prisma.InputJsonValue, lastCheckedAt: new Date() } : {}),
+        lastError: acustockErrorText(error),
+      });
+      const { status, body } = acustockErrorBody(error);
+      throw new HttpException({ ...body, pc: stored ? linkView(row, await acustockBase()) : undefined }, status);
     }
+    let pc = result.pc;
     // Algunas respuestas traen solo el estado: si no vino la PC completa, se vuelve a leer.
-    if (!pc.web) pc = await getAcustockPc(acustockId).catch(() => pc);
+    if (!pc.web) pc = await getAcustockPc(acustockId, { actor: actorName(user) }).catch(() => pc);
     const row = await this.remember(id, user.id, { ...pcSummary(pc), ...(pc.id ? { lastResponse: pc as Prisma.InputJsonValue } : {}), lastCheckedAt: new Date(), lastError: null });
     await db.auditLog.create({ data: { userId: user.id, entityType: "AcustockPc", entityId: id, action: publish ? "PUBLISH" : "UNPUBLISH", metadata: { acustockId, publishAnyway } } });
-    return jsonSafe({ pc: linkView(row) });
+    return jsonSafe({ pc: linkView(row, await acustockBase()), send: result.send, detail: await withCatalogInfo(pc) });
   }
 
   private async acustockId(familyId: string): Promise<number> {
@@ -336,6 +424,47 @@ export class AcustockPcController {
   }
 }
 
+const actorName = (user: RequestUser | undefined) => (user ? user.displayName || user.username : null);
+
+/* ————— opciones del creador de PCs (categorías, tipos de armado), en caché unos minutos ————— */
+
+const OPTIONS_TTL_MS = 5 * 60_000;
+let optionsCache: { at: number; value: PcOptions } | null = null;
+
+export type PcOptions = {
+  categories: Array<{ id: number; path: string }>;
+  defaultCategoryId: number | null;
+  assemblyTypes: Array<{ name: string; priceCents: string | null; requires: string }>;
+  minMarginPct: number | null;
+  assemblyPctMax: number | null;
+};
+
+/** La respuesta de smartquotes-opciones.php, solo lo que usa la pantalla de la PC. Tolerante: lo que falta queda vacío. */
+export function pcOptionsFrom(raw: Record<string, unknown>): PcOptions {
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const pc = obj(raw.pc);
+  const lists = obj(raw.listas);
+  const categories = (Array.isArray(lists.categorias) ? lists.categorias : []).flatMap((c) => {
+    const o = obj(c);
+    return typeof o.id === "number" ? [{ id: o.id, path: String(o.ruta ?? o.nombre ?? o.id) }] : [];
+  });
+  const field = (Array.isArray(pc.campos) ? pc.campos : []).map(obj).find((f) => f.nombre === "categoria_id");
+  const rules = obj(pc.reglas_de_armado);
+  const assemblyTypes = (Array.isArray(rules.tipos_de_armado) ? rules.tipos_de_armado : []).map((t) => {
+    const o = obj(t);
+    return { name: String(o.nombre ?? ""), priceCents: pesosToCents(o.precio)?.toString() ?? null, requires: String(o.requiere_texto ?? "") };
+  }).filter((t) => t.name);
+  const price = obj(pc.precio);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+  return {
+    categories,
+    defaultCategoryId: typeof field?.defecto === "number" ? field.defecto : null,
+    assemblyTypes,
+    minMarginPct: num(price.margen_minimo_pct),
+    assemblyPctMax: num(price.armado_pct_max),
+  };
+}
+
 /** Estado en AcuStock de todas las PCs de una vez (una sola petición para el listado de Publicación Web). */
 @Controller("acustock")
 export class AcustockPcListController {
@@ -346,6 +475,19 @@ export class AcustockPcListController {
       db.acustockPc.findMany({ select: { familyId: true, acustockId: true, webState: true, webStateText: true, link: true, versionSent: true, lastError: true } }),
     ]);
     return { writeConfigured: Boolean(settings?.writeTokenEnc), items: Object.fromEntries(rows.map((r) => [r.familyId, r])) };
+  }
+
+  /** Categorías y tipos de armado de AcuStock para la pantalla de la PC (5 minutos en caché). */
+  @Get("pc-options")
+  async options(@CurrentUser() user?: RequestUser) {
+    if (optionsCache && Date.now() - optionsCache.at < OPTIONS_TTL_MS) return optionsCache.value;
+    try {
+      const value = pcOptionsFrom(await getAcustockPcOptions({ actor: actorName(user) }));
+      optionsCache = { at: Date.now(), value };
+      return value;
+    } catch (error) {
+      throwAcustockError(error);
+    }
   }
 }
 

@@ -1,351 +1,552 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, ApiError } from "../lib/api";
 import { formatArs } from "../lib/money";
 import { timeAgo } from "../lib/time-ago";
-import { Alert, Checkbox, Field, Loading, Modal, Pill, errorMessage, type Tone } from "./shared";
-
-type Candidate = { acustockId: number; sku: string; name: string; stock: number; webPriceCents: string; costCents: string | null; published: boolean | null; score: number };
-
-type PieceRow = {
-  itemName: string;
-  quantity: number;
-  notAPiece: boolean;
-  candidates: Candidate[];
-  productId: number | null;
-  productName: string | null;
-  skip: boolean;
-};
-
-type PcLink = {
-  acustockId: number | null;
-  sku: string | null;
-  name: string | null;
-  webState: string | null;
-  webStateText: string | null;
-  link: string | null;
-  versionSent: number | null;
-  lastPushedAt: string | null;
-  lastCheckedAt: string | null;
-  lastError: string | null;
-  lastResponse: AcustockPc | null;
-};
-
-/** Lo que devuelve AcuStock de una PC (vista previa o guardada). Solo lo que se muestra. */
-type AcustockPc = {
-  precio?: {
-    precio_final?: string;
-    precio_suma?: string;
-    costo_sin_iva?: string;
-    ganancia_sin_iva?: string;
-    margen_pct?: number;
-    margen_minimo_pct?: number;
-    margen_bajo?: boolean;
-    bajo_costo?: boolean;
-    tipo_de_armado?: { nombre?: string; precio?: string } | null;
-  };
-  stock_pc?: number;
-  compatibilidad?: Array<{ nivel?: string; texto?: string }>;
-  avisos?: Array<{ tipo?: string; texto?: string; mensaje?: string } | string>;
-  nombre?: string;
-  web?: { estado_texto?: string; link?: string | null };
-};
-
-type PanelData = {
-  writeConfigured: boolean;
-  catalogSyncedAt: string | null;
-  quote: { number: string; name: string; version: number; priceCents: string; imageUrl: string | null };
-  pc: PcLink | null;
-  items: PieceRow[];
-};
-
-type CatalogHit = { acustockId: number | null; mpn: string; title: string; stockQuantity: number; priceCents: string; costCents?: string | null; webPublished?: boolean | null };
-
-/** "651250.00" (pesos de AcuStock) → "$ 651.250". */
-const pesos = (value: string | undefined | null) => {
-  if (!value) return "—";
-  const m = /^(-?\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
-  return m ? formatArs(`${m[1]}${(m[2] ?? "").padEnd(2, "0")}`) : value;
-};
+import {
+  buildPcRequest,
+  describeNotices,
+  describeSend,
+  initialForm,
+  needsPublishAnyway,
+  problemBody,
+  webStateInfo,
+  type AcuPc,
+  type PanelData,
+  type PcForm,
+  type PcLink,
+  type PcOptions,
+  type PieceRow,
+  type ProblemBody,
+  type SendState,
+} from "../lib/acustock-pc";
+import { NoticeList, PieceEditor, PreviewView, ProblemBox, StatusLine, StepBar } from "./AcustockPcParts";
+import { Alert, Loading, Modal, MoneyInput, errorMessage, type Tone } from "./shared";
 
 export function webStateTone(state: string | null | undefined): Tone {
-  if (state === "publicada") return "ok";
-  if (state === "pendiente") return "info";
-  if (state === "publicada_faltan") return "warn";
-  if (state === "oculta_sin_piezas" || state === "sin_piezas") return "bad";
-  return "neutral";
+  return webStateInfo(state).tone;
 }
 
+type Step = "piezas" | "datos" | "revisar" | "listo";
+type Outcome = { action: "created" | "updated" | "published" | "unpublished" | "refreshed"; send?: SendState | null };
+
+const OUTCOME_TITLE: Record<Outcome["action"], string> = {
+  created: "Creada en AcuStock",
+  updated: "Actualizada en AcuStock",
+  published: "Pedido de publicación enviado",
+  unpublished: "Se sacó de la web",
+  refreshed: "Estado actualizado",
+};
+
 /**
- * La PC del presupuesto en AcuStock: qué producto de AcuStock es cada ítem (sugerido por nombre, se puede cambiar),
- * vista previa con el precio, el margen y la compatibilidad que calcula AcuStock, crear o actualizar (sin duplicar),
- * y publicar o despublicar en la tienda. El precio es fijo: el efectivo del presupuesto.
+ * «Crear o actualizar la PC en AcuStock», en tres pasos: qué producto de AcuStock es cada pieza, los datos de la PC
+ * (nombre, precio, armado, categoría, publicación, descripción) y la vista previa que calcula AcuStock antes de mandar.
+ * Después muestra en qué quedó (creada, actualizada, publicada o por qué no se publicó) con los links a la web y a AcuStock.
  */
 export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: string; onClose: () => void; onChanged?: () => void }) {
   const [data, setData] = useState<PanelData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [rows, setRows] = useState<PieceRow[]>([]);
-  const [name, setName] = useState("");
-  const [suggestName, setSuggestName] = useState(false);
-  const [useImage, setUseImage] = useState(true);
-  const [publishOnSave, setPublishOnSave] = useState(false);
-  const [publishAnyway, setPublishAnyway] = useState(false);
-  const [preview, setPreview] = useState<AcustockPc | null>(null);
+  const [form, setForm] = useState<PcForm | null>(null);
+  const [detail, setDetail] = useState<AcuPc | null>(null);
+  const [options, setOptions] = useState<PcOptions | null>(null);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>("piezas");
+  const [preview, setPreview] = useState<AcuPc | null>(null);
+  const [existingId, setExistingId] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [searchFor, setSearchFor] = useState<number | null>(null);
-  const [searchText, setSearchText] = useState("");
-  const [searchHits, setSearchHits] = useState<CatalogHit[]>([]);
+  const [problem, setProblem] = useState<{ body: ProblemBody; retry: (() => void) | null } | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const touched = useRef(false);
+
+  /* ————— carga ————— */
 
   const load = useCallback(async () => {
     try {
       const d = await api<PanelData>(`/quotes/${quoteId}/acustock-pc`);
       setData(d);
       setRows(d.items);
-      setName(d.pc?.name ?? d.quote.name);
-      setUseImage(Boolean(d.quote.imageUrl));
-      setError(null);
+      setDetail(d.pc?.lastResponse ?? null);
+      setForm(initialForm(d.quote, d.pc?.lastResponse ?? null, d.pc?.name ?? null, null));
+      setLoadError(null);
+      if (!d.writeConfigured) return;
+      // Opciones del creador (categorías, tipos de armado) y, si la PC ya existe, cómo está hoy en AcuStock.
+      void api<PcOptions>("/acustock/pc-options")
+        .then((o) => {
+          setOptions(o);
+          if (!d.pc?.acustockId && !touched.current) setForm((f) => (f && f.categoryId == null ? { ...f, categoryId: o.defaultCategoryId } : f));
+        })
+        .catch((err) => setOptionsError(friendly(err).message));
+      if (d.pc?.acustockId) {
+        void api<{ pc: PcLink; detail: AcuPc }>(`/quotes/${quoteId}/acustock-pc/refresh`, { method: "POST" })
+          .then((r) => {
+            setData((prev) => (prev ? { ...prev, pc: r.pc } : prev));
+            setDetail(r.detail);
+            if (!touched.current) setForm(initialForm(d.quote, r.detail, r.pc.name, null));
+          })
+          .catch(() => undefined);
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      setLoadError(errorMessage(err));
     }
   }, [quoteId]);
   useEffect(() => { void load(); }, [load]);
 
-  // Buscar otro producto en el catálogo de AcuStock (el guardado en Smart Quotes).
-  useEffect(() => {
-    const q = searchText.trim();
-    if (searchFor === null || q.length < 2) { setSearchHits([]); return; }
-    const handle = window.setTimeout(() => {
-      void api<{ items: CatalogHit[] }>("/catalog", { query: { q, pageSize: 15, sort: "stock_desc" } })
-        .then((r) => setSearchHits(r.items.filter((i) => i.acustockId)))
-        .catch(() => setSearchHits([]));
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [searchFor, searchText]);
+  /* ————— cambios ————— */
 
-  const patch = (index: number, change: Partial<PieceRow>) => {
+  const patchRow = (index: number, change: Partial<PieceRow>) => {
+    touched.current = true;
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...change } : r)));
+    setPreview(null);
+  };
+  const patchForm = (change: Partial<PcForm>) => {
+    touched.current = true;
+    setForm((f) => (f ? { ...f, ...change } : f));
     setPreview(null);
   };
 
   const missing = useMemo(() => rows.filter((r) => !r.skip && !r.productId), [rows]);
-  const pieces = rows.filter((r) => !r.skip && r.productId).length;
+  const pieceCount = rows.filter((r) => !r.skip && r.productId).length;
+  const piecesOk = !missing.length && pieceCount > 0;
+  const pc = data?.pc ?? null;
+  const exists = Boolean(pc?.acustockId) || existingId != null;
+  const wasManual = detail?.web?.descripcion_modo === "manual";
 
-  const body = () => ({
-    name: suggestName ? null : name.trim() || null,
-    suggestName,
-    publish: publishOnSave,
-    publishAnyway: publishAnyway ? true : null,
-    useImage,
-    pieces: rows.map((r) => ({ itemName: r.itemName, quantity: r.quantity, productId: r.skip ? null : r.productId, skip: r.skip })),
-  });
+  /* ————— acciones ————— */
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
-    setError(null);
-    setNotice(null);
+    setProblem(null);
     try {
       await fn();
     } catch (err) {
-      setError(errorMessage(err));
+      // La tienda rechazó el cambio pero AcuStock lo guardó: viene la PC con su estado nuevo.
+      const stored = err instanceof ApiError ? (err.details as { pc?: PcLink } | null)?.pc : undefined;
+      if (stored) setData((d) => (d ? { ...d, pc: stored } : d));
+      setProblem({ body: friendly(err), retry: () => void run(label, fn) });
     } finally {
       setBusy(null);
     }
   }
 
+  const request = (suggestName = false) => buildPcRequest(rows, form!, { suggestName, wasManualDescription: wasManual });
+
   const doPreview = () => run("preview", async () => {
-    const r = await api<{ pc: AcustockPc }>(`/quotes/${quoteId}/acustock-pc/preview`, { method: "POST", body: body() });
+    const r = await api<{ pc: AcuPc; existingId: number | null }>(`/quotes/${quoteId}/acustock-pc/preview`, { method: "POST", body: request() });
     setPreview(r.pc);
+    setExistingId(r.existingId);
   });
+
+  const doSuggestName = () => run("suggest", async () => {
+    const r = await api<{ pc: AcuPc }>(`/quotes/${quoteId}/acustock-pc/preview`, { method: "POST", body: request(true) });
+    if (r.pc.nombre) patchForm({ name: r.pc.nombre });
+  });
+
+  const afterChange = (r: { pc: PcLink; detail?: AcuPc }, next: Outcome) => {
+    setData((d) => (d ? { ...d, pc: r.pc } : d));
+    if (r.detail) setDetail(r.detail);
+    // La PC cambió en AcuStock: si se vuelve a editar, la vista previa se calcula de nuevo.
+    setPreview(null);
+    setOutcome(next);
+    setStep("listo");
+    onChanged?.();
+  };
 
   const doSave = () => run("save", async () => {
-    const r = await api<{ pc: PcLink }>(`/quotes/${quoteId}/acustock-pc`, { method: "POST", body: body() });
-    setData((d) => (d ? { ...d, pc: r.pc } : d));
-    setPreview(null);
-    setNotice(data?.pc?.acustockId ? "PC actualizada en AcuStock." : "PC creada en AcuStock.");
-    onChanged?.();
+    const r = await api<{ pc: PcLink; created: boolean; detail: AcuPc }>(`/quotes/${quoteId}/acustock-pc`, { method: "POST", body: request() });
+    afterChange(r, { action: r.created ? "created" : "updated" });
   });
 
-  const doPublish = (publish: boolean) => run(publish ? "publish" : "unpublish", async () => {
-    const r = await api<{ pc: PcLink }>(`/quotes/${quoteId}/acustock-pc/${publish ? "publish" : "unpublish"}`, {
-      method: "POST",
-      ...(publish ? { body: { publishAnyway } } : {}),
-    });
-    setData((d) => (d ? { ...d, pc: r.pc } : d));
-    setNotice(publish ? "Pedido de publicación enviado a AcuStock." : "La PC se sacó de la web.");
-    onChanged?.();
+  const doPublish = (publishAnyway: boolean) => run(publishAnyway ? "publish-anyway" : "publish", async () => {
+    const r = await api<{ pc: PcLink; send: SendState; detail: AcuPc }>(`/quotes/${quoteId}/acustock-pc/publish`, { method: "POST", body: { publishAnyway } });
+    afterChange(r, { action: "published", send: r.send });
+  });
+
+  const doUnpublish = () => run("unpublish", async () => {
+    const r = await api<{ pc: PcLink; send: SendState; detail: AcuPc }>(`/quotes/${quoteId}/acustock-pc/unpublish`, { method: "POST" });
+    afterChange(r, { action: "unpublished", send: r.send });
   });
 
   const doRefresh = () => run("refresh", async () => {
-    const r = await api<{ pc: PcLink }>(`/quotes/${quoteId}/acustock-pc/refresh`, { method: "POST" });
-    setData((d) => (d ? { ...d, pc: r.pc } : d));
+    const r = await api<{ pc: PcLink; detail: AcuPc }>(`/quotes/${quoteId}/acustock-pc/refresh`, { method: "POST" });
+    afterChange(r, { action: "refreshed" });
   });
 
-  const title = data ? `PC en AcuStock · ${data.quote.number}` : "PC en AcuStock";
-  const pc = data?.pc;
-  const shown = preview ?? pc?.lastResponse ?? null;
-  const stale = pc?.versionSent != null && data && pc.versionSent !== data.quote.version;
+  const goTo = (next: Step) => {
+    setProblem(null);
+    if (next === "datos" || next === "revisar") {
+      try {
+        if (next === "revisar") request();
+      } catch (err) {
+        setProblem({ body: { message: errorMessage(err), kind: "other", problems: [] }, retry: null });
+        return;
+      }
+    }
+    setStep(next);
+    if (next === "revisar" && !preview) void doPreview();
+  };
 
-  return (
-    <Modal open title={title} onClose={onClose} wide
-      footer={data?.writeConfigured ? (
+  /** Lleva al paso donde está lo que AcuStock marcó. */
+  const fixStep = (body: ProblemBody): Step => (body.problems.some((p) => p.productId != null || p.field.startsWith("piezas")) ? "piezas" : "datos");
+
+  /* ————— pantalla ————— */
+
+  const title = data ? `PC en AcuStock · ${data.quote.number}` : "PC en AcuStock";
+  const isBusy = Boolean(busy);
+  const saveLabel = exists ? "Actualizar la PC en AcuStock" : "Crear la PC en AcuStock";
+
+  let footer: ReactNode = <button type="button" onClick={onClose}>Cerrar</button>;
+  if (data?.writeConfigured && form) {
+    if (step === "piezas") {
+      footer = (
         <>
-          <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={onClose}>Cerrar</button>
-          <button type="button" className="btn-ghost" disabled={Boolean(busy) || missing.length > 0 || !pieces} onClick={() => void doPreview()}>
-            {busy === "preview" ? "Calculando…" : "Vista previa"}
-          </button>
-          <button type="button" disabled={Boolean(busy) || missing.length > 0 || !pieces || (!suggestName && !name.trim())} onClick={() => void doSave()}>
-            {busy === "save" ? "Guardando…" : pc?.acustockId ? "Actualizar en AcuStock" : "Crear en AcuStock"}
+          <button type="button" className="btn-ghost" onClick={onClose}>Cerrar</button>
+          <span className="spacer" />
+          {!piecesOk ? <span className="muted">{missing.length ? `Falta elegir ${missing.length} pieza${missing.length > 1 ? "s" : ""}` : "Elegí al menos una pieza"}</span> : null}
+          <button type="button" disabled={!piecesOk} onClick={() => goTo("datos")}>Siguiente: datos de la PC</button>
+        </>
+      );
+    } else if (step === "datos") {
+      footer = (
+        <>
+          <button type="button" className="btn-ghost" onClick={() => goTo("piezas")}>Volver a las piezas</button>
+          <span className="spacer" />
+          <button type="button" disabled={isBusy} onClick={() => goTo("revisar")}>Siguiente: revisar</button>
+        </>
+      );
+    } else if (step === "revisar") {
+      footer = (
+        <>
+          <button type="button" className="btn-ghost" disabled={isBusy} onClick={() => goTo("datos")}>Volver a los datos</button>
+          <span className="spacer" />
+          <button type="button" disabled={isBusy || !preview} onClick={() => void doSave()}>
+            {busy === "save" ? "Mandando a AcuStock…" : saveLabel}
           </button>
         </>
-      ) : <button type="button" onClick={onClose}>Cerrar</button>}
-    >
-      {!data ? (error ? <Alert>{error}</Alert> : <Loading />) : !data.writeConfigured ? (
-        <Alert tone="info">Falta la clave de escritura de AcuStock. Cargala en Configuración › AcuStock para crear y publicar PCs.</Alert>
+      );
+    } else {
+      footer = (
+        <>
+          <button type="button" className="btn-ghost" disabled={isBusy} onClick={() => { setOutcome(null); goTo("piezas"); }}>Editar la PC</button>
+          <span className="spacer" />
+          <button type="button" onClick={onClose}>Listo</button>
+        </>
+      );
+    }
+  }
+
+  return (
+    <Modal open title={title} onClose={onClose} wide footer={footer}>
+      {!data || !form ? (loadError ? <Alert>{loadError}</Alert> : <Loading label="Leyendo el presupuesto…" />) : !data.writeConfigured ? (
+        <Alert tone="info">Para mandar PCs a AcuStock falta cargar la clave de escritura en Configuración › AcuStock.</Alert>
       ) : (
-        <div style={{ display: "grid", gap: "1rem" }}>
-          {error ? <Alert>{error}</Alert> : null}
-          {notice ? <Alert tone="ok">{notice}</Alert> : null}
+        <div className="acu-panel">
+          <StepBar<Step>
+            steps={[
+              { id: "piezas", label: "Piezas", enabled: !isBusy },
+              { id: "datos", label: "Datos de la PC", enabled: !isBusy && piecesOk },
+              { id: "revisar", label: "Revisar y mandar", enabled: !isBusy && piecesOk },
+              ...(step === "listo" ? [{ id: "listo" as Step, label: "Listo", enabled: false }] : []),
+            ]}
+            active={step}
+            onGo={goTo}
+          />
 
-          {pc?.acustockId ? (
-            <div className="card card-pad" style={{ display: "grid", gap: 6 }}>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                <strong>{pc.name ?? "PC en AcuStock"}</strong>
-                <span className="muted">SKU {pc.sku ?? "—"}</span>
-                <Pill tone={webStateTone(pc.webState)}>{pc.webStateText ?? "Sin publicar"}</Pill>
-                {pc.link ? <a href={pc.link} target="_blank" rel="noreferrer">Ver en la tienda</a> : null}
+          {problem ? (
+            <ProblemBox
+              body={problem.body}
+              busy={isBusy}
+              onRetry={problem.retry}
+              onFix={problem.body.problems.length && step !== fixStep(problem.body) ? () => setStep(fixStep(problem.body)) : null}
+            />
+          ) : null}
+
+          {step === "piezas" ? (
+            <>
+              <p className="acu-lead">
+                {exists
+                  ? "Esta PC ya está en AcuStock. Revisá qué producto de AcuStock es cada pieza del presupuesto; los cambios se mandan recién en el último paso."
+                  : "Para crear la PC en AcuStock, cada pieza del presupuesto tiene que ser un producto de AcuStock. Las sugerimos por el nombre: revisalas y cambiá las que no coincidan."}
+              </p>
+              {pc?.acustockId && pc.versionSent != null && pc.versionSent !== data.quote.version ? (
+                <Alert tone="info">El presupuesto cambió desde la última vez que se mandó (ahora va por la versión {data.quote.version}). Mandala de nuevo para que AcuStock tenga lo último.</Alert>
+              ) : null}
+              <div className="acu-pieces">
+                {rows.map((r, i) => (
+                  <PieceEditor key={`${r.itemName}-${i}`} row={r} problems={problem?.body.problems ?? []} onChange={(c) => patchRow(i, c)} />
+                ))}
               </div>
-              <span className="muted">
-                Enviada {timeAgo(pc.lastPushedAt)} (versión {pc.versionSent ?? "—"}) · estado leído {timeAgo(pc.lastCheckedAt)}
-              </span>
-              {stale ? <Alert tone="info">El presupuesto ya va por la versión {data.quote.version}: tocá «Actualizar en AcuStock» para mandar la nueva.</Alert> : null}
-              {pc.lastError ? <Alert>Último error de AcuStock: {pc.lastError}</Alert> : null}
-              <div className="form-actions" style={{ flexWrap: "wrap" }}>
-                <button type="button" disabled={Boolean(busy)} onClick={() => void doPublish(true)}>
-                  {busy === "publish" ? "Publicando…" : "Publicar en la web"}
-                </button>
-                <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => void doPublish(false)}>
-                  {busy === "unpublish" ? "Despublicando…" : "Despublicar"}
-                </button>
-                <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => void doRefresh()}>
-                  {busy === "refresh" ? "Leyendo…" : "Actualizar estado"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <Alert tone="info">Este presupuesto todavía no tiene su PC en AcuStock. Revisá las piezas y tocá «Crear en AcuStock».</Alert>
-          )}
+              {data.catalogSyncedAt ? <span className="muted">Stock y fotos del catálogo de AcuStock leído {timeAgo(data.catalogSyncedAt)}. La vista previa del último paso trae el stock de este momento.</span> : null}
+            </>
+          ) : null}
 
-          <div className="form-grid">
-            <Field label="Nombre de la PC en la web" htmlFor="acu-pc-name">
-              <input id="acu-pc-name" value={name} disabled={suggestName} maxLength={250} onChange={(e) => { setName(e.target.value); setPreview(null); }} />
-            </Field>
-            <Field label="Precio (fijo, el efectivo del presupuesto)">
-              <strong>{formatArs(data.quote.priceCents)}</strong>
-            </Field>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem 1.25rem" }}>
-            <Checkbox label="Que AcuStock arme el nombre con las piezas" checked={suggestName} onChange={(v) => { setSuggestName(v); setPreview(null); }} />
-            {data.quote.imageUrl ? <Checkbox label="Usar la foto del presupuesto" checked={useImage} onChange={setUseImage} /> : null}
-            <Checkbox label="Publicar al guardar" checked={publishOnSave} onChange={setPublishOnSave} />
-            <Checkbox label="Publicar aunque falten piezas sin stock" checked={publishAnyway} onChange={(v) => { setPublishAnyway(v); setPreview(null); }} />
-          </div>
+          {step === "datos" ? (
+            <DataStep
+              form={form}
+              quote={data.quote}
+              options={options}
+              optionsError={optionsError}
+              exists={exists}
+              suggesting={busy === "suggest"}
+              busy={isBusy}
+              onChange={patchForm}
+              onSuggest={() => void doSuggestName()}
+            />
+          ) : null}
 
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Ítem del presupuesto</th><th>Producto de AcuStock</th><th className="num">Stock</th><th className="num">Venta web</th><th>No va</th></tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => {
-                  const chosen = r.candidates.find((c) => c.acustockId === r.productId);
-                  return (
-                    <tr key={`${r.itemName}-${i}`}>
-                      <td>
-                        {r.itemName}{r.quantity > 1 ? ` ×${r.quantity}` : ""}
-                        {r.notAPiece ? <span className="cell-sub">Armado / garantía: AcuStock pone su propio armado</span> : null}
-                      </td>
-                      <td style={{ minWidth: 260 }}>
-                        {r.skip ? <span className="muted">No va en la PC</span> : (
-                          <div style={{ display: "grid", gap: 4 }}>
-                            <select
-                              aria-label={`Producto de AcuStock para ${r.itemName}`}
-                              value={r.productId ?? ""}
-                              onChange={(e) => {
-                                const id = e.target.value ? Number(e.target.value) : null;
-                                patch(i, { productId: id, productName: r.candidates.find((c) => c.acustockId === id)?.name ?? null });
-                              }}
-                            >
-                              <option value="">{r.candidates.length ? "Elegí un producto…" : "Sin sugerencias: buscá abajo"}</option>
-                              {r.productId && !chosen ? <option value={r.productId}>{r.productName ?? `Producto ${r.productId}`}</option> : null}
-                              {r.candidates.map((c) => (
-                                <option key={c.acustockId} value={c.acustockId}>
-                                  {c.name} · stock {c.stock}{c.published === false ? " · no publicado" : ""}
-                                </option>
-                              ))}
-                            </select>
-                            {searchFor === i ? (
-                              <div style={{ display: "grid", gap: 4 }}>
-                                <input autoFocus placeholder="Buscar en el catálogo de AcuStock" value={searchText} onChange={(e) => setSearchText(e.target.value)} />
-                                {searchHits.map((h) => (
-                                  <button key={h.mpn} type="button" className="btn-ghost btn-sm" style={{ textAlign: "left" }}
-                                    onClick={() => {
-                                      const cand: Candidate = { acustockId: h.acustockId!, sku: h.mpn, name: h.title, stock: h.stockQuantity, webPriceCents: h.priceCents, costCents: h.costCents ?? null, published: h.webPublished ?? null, score: 0 };
-                                      setRows((prev) => prev.map((row, j) => (j === i ? { ...row, candidates: [cand, ...row.candidates.filter((c) => c.acustockId !== cand.acustockId)], productId: cand.acustockId, productName: cand.name } : row)));
-                                      setPreview(null);
-                                      setSearchFor(null);
-                                      setSearchText("");
-                                    }}>
-                                    {h.title} · stock {h.stockQuantity}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <button type="button" className="btn-ghost btn-sm" style={{ justifySelf: "start" }} onClick={() => { setSearchFor(i); setSearchText(""); }}>
-                                Buscar otro
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="num">{r.skip || !chosen ? "—" : chosen.stock}</td>
-                      <td className="num">{r.skip || !chosen ? "—" : formatArs(chosen.webPriceCents)}</td>
-                      <td>
-                        <input type="checkbox" aria-label={`${r.itemName} no va en la PC`} checked={r.skip} onChange={(e) => patch(i, { skip: e.target.checked })} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {missing.length ? <Alert tone="info">Falta elegir el producto de AcuStock de {missing.length} ítem{missing.length > 1 ? "s" : ""}, o marcarlo «No va».</Alert> : null}
-          {data.catalogSyncedAt ? <span className="muted">Catálogo de AcuStock leído {timeAgo(data.catalogSyncedAt)}.</span> : null}
+          {step === "revisar" ? (
+            <>
+              {exists ? (
+                <Alert tone="info">
+                  <strong>Esta PC ya existe en AcuStock{pc?.sku ? ` (SKU ${pc.sku})` : ""}.</strong> Al actualizarla se reemplazan el nombre, el precio, las piezas,
+                  la categoría y la descripción{form.useImage ? ", y las fotos" : ""} con lo que ves acá: se pierden los cambios que le hayan hecho a esos datos en AcuStock.
+                </Alert>
+              ) : null}
+              <ReviewHeader form={form} options={options} />
+              {busy === "preview" ? <Loading label="AcuStock está calculando el precio, el stock y la compatibilidad…" /> : preview ? (
+                <>
+                  <span className="muted">Vista previa calculada por AcuStock. Todavía no se guardó nada.</span>
+                  <PreviewView pc={preview} />
+                </>
+              ) : !problem ? (
+                <button type="button" className="btn-ghost" onClick={() => void doPreview()}>Calcular la vista previa</button>
+              ) : null}
+            </>
+          ) : null}
 
-          {shown?.precio ? (
-            <div className="card card-pad" style={{ display: "grid", gap: 6 }}>
-              <strong>{preview ? "Vista previa de AcuStock (no se guardó nada)" : "Según AcuStock"}</strong>
-              <span>
-                Precio {pesos(shown.precio.precio_final)} · suma de piezas + armado {pesos(shown.precio.precio_suma)}
-                {shown.precio.tipo_de_armado?.nombre ? ` · armado: ${shown.precio.tipo_de_armado.nombre}` : ""}
-              </span>
-              <span>
-                Costo sin IVA {pesos(shown.precio.costo_sin_iva)} · ganancia sin IVA {pesos(shown.precio.ganancia_sin_iva)}
-                {typeof shown.precio.margen_pct === "number" ? ` · margen ${shown.precio.margen_pct.toLocaleString("es-AR")} %` : ""}
-                {typeof shown.stock_pc === "number" ? ` · stock para armar ${shown.stock_pc}` : ""}
-              </span>
-              {shown.precio.bajo_costo ? <Alert>El precio no cubre el costo.</Alert> : shown.precio.margen_bajo ? <Alert tone="info">El margen queda por debajo del mínimo de AcuStock ({shown.precio.margen_minimo_pct ?? 10} %).</Alert> : null}
-              {(shown.compatibilidad ?? []).map((c, i) => (
-                <span key={`c${i}`} className={c.nivel === "ok" ? "muted" : undefined}>{c.nivel === "ok" ? "✓" : "⚠"} {c.texto}</span>
-              ))}
-              {(shown.avisos ?? []).map((a, i) => (
-                <span key={`a${i}`}>⚠ {typeof a === "string" ? a : a.texto ?? a.mensaje ?? a.tipo}</span>
-              ))}
-            </div>
+          {step === "listo" && pc ? (
+            <ResultStep
+              pc={pc}
+              detail={detail}
+              outcome={outcome}
+              busy={busy}
+              onPublish={doPublish}
+              onUnpublish={() => void doUnpublish()}
+              onRefresh={() => void doRefresh()}
+            />
+          ) : null}
+
+          {step !== "listo" && pc?.acustockId ? (
+            <details className="acu-current">
+              <summary>Cómo está hoy en AcuStock: {webStateInfo(pc.webState).label}</summary>
+              <StatusLine pc={pc}>
+                <PublishButtons pc={pc} busy={busy} onPublish={doPublish} onUnpublish={() => void doUnpublish()} onRefresh={() => void doRefresh()} />
+                {pc.lastError ? <Alert>La última vez falló: {pc.lastError}</Alert> : null}
+              </StatusLine>
+            </details>
           ) : null}
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Error de la API como cuerpo para la caja de errores, sin textos técnicos. */
+function friendly(err: unknown): ProblemBody {
+  if (err instanceof ApiError) {
+    const body = problemBody(err.details);
+    if (body) return body;
+    if (err.status === 0) return { message: "Se cortó la conexión con Smart Quotes. Revisá internet y tocá «Reintentar».", kind: "network", problems: [] };
+    if (err.status === 429) return { message: "Hubo demasiados pedidos seguidos. Esperá un minuto y tocá «Reintentar».", kind: "busy", problems: [], retryAfterSeconds: 60 };
+    if (err.status >= 500) return { message: "Smart Quotes no pudo terminar el pedido. Tocá «Reintentar».", kind: "network", problems: [] };
+  }
+  return { message: errorMessage(err), kind: "other", problems: [] };
+}
+
+/* ————— paso 2 ————— */
+
+function DataStep({
+  form, quote, options, optionsError, exists, suggesting, busy, onChange, onSuggest,
+}: {
+  form: PcForm;
+  quote: PanelData["quote"];
+  options: PcOptions | null;
+  optionsError: string | null;
+  exists: boolean;
+  suggesting: boolean;
+  busy: boolean;
+  onChange: (change: Partial<PcForm>) => void;
+  onSuggest: () => void;
+}) {
+  const types = options?.assemblyTypes ?? [];
+  return (
+    <div className="acu-form">
+      <section>
+        <label className="acu-label" htmlFor="acu-name">Nombre en la web</label>
+        <div className="acu-row">
+          <input id="acu-name" value={form.name} maxLength={250} onChange={(e) => onChange({ name: e.target.value })} placeholder="PC GAMER | RYZEN 5 5600X - RAM 16GB - 1TB M.2 - RX 7600 8GB" />
+          <button type="button" className="btn-ghost" disabled={busy} onClick={onSuggest} title="AcuStock arma el nombre con las fichas de las piezas">
+            {suggesting ? "Armando…" : "Sugerir nombre"}
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <span className="acu-label">Precio</span>
+        <label className="acu-radio">
+          <input type="radio" name="acu-price" checked={form.priceMode === "presupuesto"} onChange={() => onChange({ priceMode: "presupuesto" })} />
+          <span><strong>El del presupuesto: {formatArs(quote.priceCents)}</strong><span className="muted">Precio fijo, no cambia solo.</span></span>
+        </label>
+        <label className="acu-radio">
+          <input type="radio" name="acu-price" checked={form.priceMode === "otro"} onChange={() => onChange({ priceMode: "otro" })} />
+          <span><strong>Otro precio fijo</strong>
+            {form.priceMode === "otro" ? (
+              <span className="acu-row"><span className="muted">$</span><MoneyInput aria-label="Precio fijo de la PC" value={form.otherPrice} onChange={(v) => onChange({ otherPrice: v })} placeholder="1.250.000" /></span>
+            ) : null}
+          </span>
+        </label>
+        <label className="acu-radio">
+          <input type="radio" name="acu-price" checked={form.priceMode === "suma"} onChange={() => onChange({ priceMode: "suma" })} />
+          <span><strong>Suma de las piezas + armado</strong><span className="muted">Se actualiza sola cuando cambian los precios de las piezas.</span>
+            {form.priceMode === "suma" ? (
+              <span className="acu-row">
+                <select aria-label="Tipo de armado" value={form.assemblyType} onChange={(e) => onChange({ assemblyType: e.target.value as PcForm["assemblyType"] })}>
+                  <option value="monto">Armado en pesos</option>
+                  <option value="pct">Armado en % sobre las piezas</option>
+                </select>
+                {form.assemblyType === "monto" ? (
+                  <MoneyInput aria-label="Armado en pesos" value={form.assemblyValue} onChange={(v) => onChange({ assemblyValue: v })} placeholder="0" />
+                ) : (
+                  <input aria-label="Armado en porcentaje" inputMode="decimal" value={form.assemblyValue} onChange={(e) => onChange({ assemblyValue: e.target.value })} placeholder="8" style={{ maxWidth: 90 }} />
+                )}
+              </span>
+            ) : null}
+            {form.priceMode === "suma" && types.length ? (
+              <span className="muted">
+                Si la PC lleva procesador o mother, AcuStock usa su tipo de armado ({types.map((t) => `${t.name}${t.priceCents ? ` ${formatArs(t.priceCents)}` : ""}`).join(" · ")}) y este valor no se usa. En la vista previa ves cuál toca.
+              </span>
+            ) : null}
+          </span>
+        </label>
+      </section>
+
+      <section>
+        <label className="acu-label" htmlFor="acu-cat">Categoría en la web</label>
+        {options ? (
+          <select id="acu-cat" value={form.categoryId ?? ""} onChange={(e) => onChange({ categoryId: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{exists ? "La que ya tiene en AcuStock" : "La de siempre para PCs (la elige AcuStock)"}</option>
+            {options.categories.map((c) => <option key={c.id} value={c.id}>{c.path}</option>)}
+          </select>
+        ) : optionsError ? (
+          <span className="muted">No se pudieron leer las categorías de AcuStock ({optionsError}). Se usa {exists ? "la que ya tiene" : "la de siempre para PCs"}.</span>
+        ) : <span className="muted">Leyendo las categorías de AcuStock…</span>}
+      </section>
+
+      <section>
+        <span className="acu-label">Publicación</span>
+        <label className="acu-radio">
+          <input type="radio" name="acu-pub" checked={form.publish} onChange={() => onChange({ publish: true })} />
+          <span><strong>Publicarla en la web ya</strong><span className="muted">Si falta stock de alguna pieza, no aparece hasta que entre, salvo que elijas publicarla igual.</span>
+            {form.publish ? (
+              <label className="check"><input type="checkbox" checked={form.publishAnyway} onChange={(e) => onChange({ publishAnyway: e.target.checked })} /><span>Publicar igual aunque falten piezas con stock</span></label>
+            ) : null}
+          </span>
+        </label>
+        <label className="acu-radio">
+          <input type="radio" name="acu-pub" checked={!form.publish} onChange={() => onChange({ publish: false })} />
+          <span><strong>Guardarla sin publicar</strong><span className="muted">{exists ? "Si estaba en la web, se saca." : "La publicás después desde acá o desde AcuStock."}</span></span>
+        </label>
+      </section>
+
+      <section>
+        <span className="acu-label">Descripción</span>
+        <label className="acu-radio">
+          <input type="radio" name="acu-desc" checked={form.descMode === "auto"} onChange={() => onChange({ descMode: "auto" })} />
+          <span><strong>Automática</strong><span className="muted">AcuStock la arma con las fichas de las piezas y la actualiza sola.</span></span>
+        </label>
+        <label className="acu-radio">
+          <input type="radio" name="acu-desc" checked={form.descMode === "manual"} onChange={() => onChange({ descMode: "manual" })} />
+          <span><strong>Escribirla yo</strong></span>
+        </label>
+        {form.descMode === "manual" ? (
+          <div className="acu-form-sub">
+            <textarea aria-label="Descripción de la PC" rows={6} value={form.descText} maxLength={20000} onChange={(e) => onChange({ descText: e.target.value })} placeholder="Lo que ve el cliente en la ficha de la PC" />
+            <input aria-label="Descripción corta" value={form.descShort} maxLength={400} onChange={(e) => onChange({ descShort: e.target.value })} placeholder="Descripción corta (va debajo del precio, opcional)" />
+          </div>
+        ) : null}
+      </section>
+
+      {quote.imageUrl ? (
+        <section className="acu-row">
+          <img className="acu-thumb" src={quote.imageUrl} alt="" width={56} height={56} style={{ width: 56, height: 56 }} />
+          <label className="check">
+            <input type="checkbox" checked={form.useImage} onChange={(e) => onChange({ useImage: e.target.checked })} />
+            <span>Usar la foto del presupuesto{exists ? " (reemplaza las fotos que tenga en AcuStock)" : ""}</span>
+          </label>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+/* ————— paso 3 y resultado ————— */
+
+function ReviewHeader({ form, options }: { form: PcForm; options: PcOptions | null }) {
+  const category = form.categoryId ? options?.categories.find((c) => c.id === form.categoryId)?.path ?? `Categoría ${form.categoryId}` : "La de siempre";
+  return (
+    <dl className="acu-summary">
+      <dt>Nombre</dt><dd>{form.name || "—"}</dd>
+      <dt>Categoría</dt><dd>{category}</dd>
+      <dt>Publicación</dt><dd>{form.publish ? (form.publishAnyway ? "Se publica ya, aunque falten piezas con stock" : "Se publica ya (si hay stock de todas las piezas)") : "Se guarda sin publicar"}</dd>
+      <dt>Descripción</dt><dd>{form.descMode === "manual" ? "Escrita a mano" : "Automática"}</dd>
+    </dl>
+  );
+}
+
+function PublishButtons({ pc, busy, onPublish, onUnpublish, onRefresh }: { pc: PcLink; busy: string | null; onPublish: (anyway: boolean) => void; onUnpublish: () => void; onRefresh: () => void }) {
+  const state = pc.webState;
+  const online = state === "publicada" || state === "publicada_faltan" || state === "pendiente";
+  return (
+    <div className="acu-links">
+      {needsPublishAnyway(state) ? (
+        <button type="button" className="btn-sm" disabled={Boolean(busy)} onClick={() => onPublish(true)}>{busy === "publish-anyway" ? "Publicando…" : "Publicar igual"}</button>
+      ) : !online ? (
+        <button type="button" className="btn-sm" disabled={Boolean(busy)} onClick={() => onPublish(false)}>{busy === "publish" ? "Publicando…" : "Publicar en la web"}</button>
+      ) : null}
+      {online || needsPublishAnyway(state) ? (
+        <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={onUnpublish}>{busy === "unpublish" ? "Sacando…" : "Sacar de la web"}</button>
+      ) : null}
+      <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={onRefresh}>{busy === "refresh" ? "Leyendo…" : "Actualizar estado"}</button>
+    </div>
+  );
+}
+
+function ResultStep({ pc, detail, outcome, busy, onPublish, onUnpublish, onRefresh }: {
+  pc: PcLink;
+  detail: AcuPc | null;
+  outcome: Outcome | null;
+  busy: string | null;
+  onPublish: (anyway: boolean) => void;
+  onUnpublish: () => void;
+  onRefresh: () => void;
+}) {
+  const info = webStateInfo(pc.webState);
+  const send = describeSend(outcome?.send);
+  const missingStock = (detail?.piezas ?? []).filter((p) => p.sin_stock).map((p) => p.nombre);
+  const notices = describeNotices(detail).filter((n) => n.tone !== "ok");
+  return (
+    <div className="acu-result">
+      <div className={`acu-result-head is-${info.tone}`}>
+        <span className="acu-result-icon" aria-hidden="true">{info.tone === "bad" ? "!" : "✓"}</span>
+        <div>
+          <h3>{outcome ? OUTCOME_TITLE[outcome.action] : "PC en AcuStock"}</h3>
+          <strong>{info.label}</strong>
+          {needsPublishAnyway(pc.webState) && missingStock.length ? (
+            <span>Faltan con stock: {missingStock.join(", ")}.</span>
+          ) : info.help ? <span className="muted">{info.help}</span> : null}
+        </div>
+      </div>
+      {send ? <NoticeList notices={[send]} /> : null}
+      <StatusLine pc={pc}>
+        <PublishButtons pc={pc} busy={busy} onPublish={onPublish} onUnpublish={onUnpublish} onRefresh={onRefresh} />
+      </StatusLine>
+      {notices.length ? (
+        <>
+          <span className="acu-label">Avisos de AcuStock</span>
+          <NoticeList notices={notices} />
+        </>
+      ) : null}
+    </div>
   );
 }
