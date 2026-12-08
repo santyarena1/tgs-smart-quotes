@@ -221,7 +221,7 @@ integration("PC en AcuStock desde un presupuesto (base de prueba)", () => {
     const quote: any = await quotes.get(familyId as never, actor as never);
     const total = quote.versions?.[0]?.totalSaleCents ?? quote.version?.totalSaleCents;
     const saved: any = await pcs.save(familyId, await body(), actor);
-    expect(saved).toMatchObject({ created: true, pc: { acustockId: 900, sku: "PC-TEST01", versionSent: 1, webState: "no", editorUrl: "https://acu.test/catalogo/pc_armada_editar?id=900" } });
+    expect(saved).toMatchObject({ created: true, pc: { acustockId: 900, sku: "PC-TEST01", versionSent: 1, webState: "no", editorUrl: "https://acu.test/pages/catalogo/pc_armada_editar?id=900" } });
     const sent = calls.at(-1)!.body!;
     expect(sent.precio_fijo).toBe(`${BigInt(total) / 100n}.${String(BigInt(total) % 100n).padStart(2, "0")}`);
     expect(sent.piezas).toEqual([{ producto_id: 101, cantidad: 1, stock_libre: false }, { producto_id: 102, cantidad: 1, stock_libre: false }]);

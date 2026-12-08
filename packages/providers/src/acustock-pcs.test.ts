@@ -51,7 +51,7 @@ describe("pedido de PC a AcuStock: opciones editables", () => {
   });
 
   it("link al editor de AcuStock a partir de la dirección de la API", () => {
-    expect(acustockEditorUrl("https://acustock.tienda.com.ar/api/v1", 31032)).toBe("https://acustock.tienda.com.ar/catalogo/pc_armada_editar?id=31032");
+    expect(acustockEditorUrl("https://acustock.tienda.com.ar/api/v1", 31032)).toBe("https://acustock.tienda.com.ar/pages/catalogo/pc_armada_editar?id=31032");
     expect(acustockEditorUrl(null, 1)).toBeNull();
   });
 });
