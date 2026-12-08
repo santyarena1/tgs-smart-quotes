@@ -191,7 +191,8 @@ export function PreviewPieces({ pc }: { pc: AcuPc }) {
             <div className="acu-piece-meta">
               {p.sin_control_de_stock ? <Pill tone="neutral">No lleva stock</Pill> : <StockPill stock={p.disponible ?? 0} quantity={p.cantidad} />}
               {p.stock_libre ? <span className="acu-note">Se vende sin stock</span> : null}
-              {p.publicado_web_sq === false ? <span className="acu-note">No está publicada en la web: se va a publicar solo para armado</span> : null}
+              {p.publicado_web_sq === false ? <span className="acu-note">No está publicada en la web: se va a publicar solo para armado</span>
+                : p.solo_armado_sq ? <span className="acu-note">En la web solo para armado</span> : null}
               {p.precio_unitario ? <span className="muted">{acuPesos(p.precio_unitario)} c/u</span> : null}
             </div>
           </div>
@@ -232,7 +233,7 @@ export function StatusLine({ pc, children }: { pc: PcLink; children?: ReactNode 
   );
 }
 
-export function ProblemBox({ body, onRetry, onFix, busy }: { body: ProblemBody; onRetry: (() => void) | null; onFix: (() => void) | null; busy: boolean }) {
+export function ProblemBox({ body, onRetry, onFix, busy, editorUrl = null }: { body: ProblemBody; onRetry: (() => void) | null; onFix: (() => void) | null; busy: boolean; editorUrl?: string | null }) {
   const wait = body.kind === "busy" ? body.retryAfterSeconds ?? 60 : 0;
   const [left, setLeft] = useState(wait);
   useEffect(() => {
@@ -250,6 +251,7 @@ export function ProblemBox({ body, onRetry, onFix, busy }: { body: ProblemBody; 
           {body.problems.map((p) => <li key={p.field}><strong>{p.label}:</strong> {p.message}</li>)}
         </ul>
       ) : null}
+      {editorUrl ? <a href={editorUrl} target="_blank" rel="noreferrer">Abrir en AcuStock ↗</a> : null}
       {canRetry || (onFix && body.problems.length) ? (
         <div className="acu-links">
           {canRetry ? (

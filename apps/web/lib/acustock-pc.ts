@@ -38,8 +38,14 @@ export type AcuPiece = {
   disponible?: number;
   sin_control_de_stock?: boolean;
   sin_stock?: boolean;
+  /** 23.76: foto, si está en la web (suelta o solo para armado) y si es solo para armado. */
+  imagen?: string | null;
+  publicado_web?: boolean;
+  solo_armado?: boolean;
+  /** Lo mismo resuelto por Smart Quotes (lo de AcuStock o, con una versión anterior, el catálogo guardado). */
   imagen_sq?: string | null;
   publicado_web_sq?: boolean | null;
+  solo_armado_sq?: boolean;
 };
 
 export type AcuNotice = { tipo?: string; nivel?: string; producto_id?: number | null; texto?: string; mensaje?: string } | string;
@@ -64,6 +70,11 @@ export type AcuPrice = {
 
 export type AcuPc = {
   id?: number | null;
+  /** 23.76: link al editor de la PC en AcuStock. */
+  editar_url?: string | null;
+  /** 23.76 (vista previa): qué pasaría en la web si se guarda así. */
+  estado_previsto?: ExpectedState;
+  smartquotes?: { bloqueada?: boolean } | null;
   nombre?: string | null;
   piezas?: AcuPiece[];
   precio?: AcuPrice;
@@ -97,6 +108,8 @@ export type PcLink = {
   lastCheckedAt: string | null;
   lastError: string | null;
   lastResponse: AcuPc | null;
+  /** En AcuStock marcaron «No dejar que Smart Quotes la cambie»: los cambios responden «PC bloqueada». */
+  locked?: boolean;
 };
 
 export type PanelData = {
@@ -118,7 +131,7 @@ export type PcOptions = {
 export type SendState = { state: "enviado" | "en_cola" | "no_enviado" | "rechazado" | null; message: string | null };
 
 export type Problem = { field: string; label: string; message: string; productId: number | null };
-export type ProblemBody = { message: string; kind: "invalid" | "network" | "busy" | "auth" | "store" | "missing" | "other"; problems: Problem[]; retryAfterSeconds?: number };
+export type ProblemBody = { message: string; kind: "invalid" | "network" | "busy" | "auth" | "store" | "missing" | "locked" | "other"; problems: Problem[]; retryAfterSeconds?: number };
 
 /* ————— formulario ————— */
 
@@ -291,7 +304,8 @@ export function describeNotices(pc: AcuPc | null): Notice[] {
     }
     // Stock, compatibilidad y margen ya salen arriba con más detalle.
     if (a.tipo === "sin_stock" || a.tipo === "compatibilidad" || a.tipo === "margen") continue;
-    const text = a.texto ?? a.mensaje;
+    // 23.76: «mensaje» es el texto para el vendedor; «texto», el de siempre.
+    const text = a.mensaje ?? a.texto;
     if (text && !TECHNICAL_RE.test(text)) out.push({ tone: "warn", text: a.tipo === "imagen" ? text.replace(/^No se cargó una imagen:/, "No se pudo cargar la foto:") : text });
   }
   const order = { bad: 0, warn: 1, ok: 2 } as const;
@@ -335,3 +349,27 @@ export function problemBody(details: unknown): ProblemBody | null {
   if (!d || typeof d.message !== "string" || typeof d.kind !== "string") return null;
   return { message: d.message, kind: d.kind as ProblemBody["kind"], problems: Array.isArray(d.problems) ? d.problems : [], retryAfterSeconds: d.retryAfterSeconds };
 }
+
+/* ————— qué pasaría en la web (vista previa) ————— */
+
+export type ExpectedState = "se_publicaria" | "sin_piezas" | "no_se_publica";
+
+/**
+ * Qué pasa en la web si se manda así. Lo dice AcuStock desde 23.76 (estado_previsto); con una versión anterior se deduce de
+ * la vista previa: sin publicar, o piezas sin stock (que no son «Vender sin stock») sin «Publicar igual».
+ */
+export function expectedStateOf(sent: ExpectedState | null | undefined, preview: AcuPc | null, form: Pick<PcForm, "publish" | "publishAnyway">): ExpectedState {
+  if (sent === "se_publicaria" || sent === "sin_piezas" || sent === "no_se_publica") return sent;
+  if (!form.publish) return "no_se_publica";
+  const blocked = (preview?.piezas ?? []).some((p) => p.sin_stock) || (typeof preview?.stock_pc === "number" && preview.stock_pc <= 0);
+  return blocked && !form.publishAnyway ? "sin_piezas" : "se_publicaria";
+}
+
+export function expectedStateNotice(state: ExpectedState): Notice {
+  if (state === "se_publicaria") return { tone: "ok", text: "Si la mandás así, se publica en la web." };
+  if (state === "sin_piezas") return { tone: "bad", text: "Si la mandás así, no se va a publicar: faltan piezas con stock. Elegí «Publicar igual» en los datos o marcá las piezas como «Vender sin stock»." };
+  return { tone: "warn", text: "Se guarda en AcuStock sin publicar en la web." };
+}
+
+/** Texto fijo para una PC bloqueada en AcuStock (respuesta «pc_bloqueada» o smartquotes.bloqueada). */
+export const LOCKED_MESSAGE = "Esta PC está bloqueada en AcuStock para cambios desde Smart Quotes";

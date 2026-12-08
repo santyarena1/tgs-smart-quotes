@@ -296,6 +296,27 @@ integration("PC en AcuStock desde un presupuesto (base de prueba)", () => {
     expect(await db.acustockPc.findUniqueOrThrow({ where: { familyId } })).toMatchObject({ webState: "pendiente", lastError: expect.stringMatching(/rechazó/) });
   });
 
+  it("23.76: PC bloqueada en AcuStock: 409 con el texto pedido y queda marcada como bloqueada", async () => {
+    await pcs.save(familyId, await body(), actor);
+    const pc = { ...[...pcsByRef.values()][0]!, editar_url: "https://acu.test/pages/catalogo/pc_armada_editar?id=900", smartquotes: { bloqueada: true } };
+    nextError = { status: 409, body: { ok: false, error: "La PC está bloqueada en AcuStock…", codigo: "pc_bloqueada", id: 900, pc } };
+    const err: any = await pcs.save(familyId, await body(), actor).catch((e) => e);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({ kind: "locked", pc: { locked: true, editorUrl: "https://acu.test/pages/catalogo/pc_armada_editar?id=900" } });
+    expect(err.getResponse().message).toMatch(/^Esta PC está bloqueada en AcuStock para cambios desde Smart Quotes/);
+  });
+
+  it("23.76: la vista previa pasa el estado previsto, el link al editor y la foto que manda AcuStock", async () => {
+    await pcs.save(familyId, await body(), actor);
+    fakeFetch.mockImplementationOnce(async (url: string, init: { method: string; body?: string }) => {
+      calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : null });
+      return { ok: true, status: 200, json: async () => ({ ok: true, calculo: true, id: 900, estado_previsto: "sin_piezas", editar_url: "https://acu.test/pages/catalogo/pc_armada_editar?id=900", piezas: [{ producto_id: 101, nombre: "CPU", cantidad: 1, imagen: "https://acu.test/img/cpu.webp", publicado_web: true, solo_armado: true }], precio: {} }) };
+    });
+    const r: any = await pcs.preview(familyId, await body());
+    expect(r).toMatchObject({ expectedState: "sin_piezas", editorUrl: "https://acu.test/pages/catalogo/pc_armada_editar?id=900", existingId: 900 });
+    expect(r.pc.piezas[0]).toMatchObject({ imagen_sq: "https://acu.test/img/cpu.webp", publicado_web_sq: true, solo_armado_sq: true });
+  });
+
   it("un 429 no se reintenta solo: avisa que hay que esperar", async () => {
     nextError = { status: 429, body: { ok: false, error: "Demasiados pedidos: el límite es 60 por minuto con esta clave. Esperá un minuto." } };
     const err: any = await pcs.preview(familyId, await body()).catch((e) => e);

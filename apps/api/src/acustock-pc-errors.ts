@@ -7,7 +7,7 @@ import { HttpException } from "@nestjs/common";
 import { AcustockError } from "@tgs/providers";
 
 export type AcustockProblem = { field: string; label: string; message: string; productId: number | null };
-export type AcustockErrorKind = "invalid" | "network" | "busy" | "auth" | "store" | "missing" | "other";
+export type AcustockErrorKind = "invalid" | "network" | "busy" | "auth" | "store" | "missing" | "locked" | "other";
 export type AcustockErrorBody = { message: string; kind: AcustockErrorKind; problems: AcustockProblem[]; retryAfterSeconds?: number };
 
 /** Qué pieza es cada posición de "piezas" en el pedido (ya unificadas), para nombrarla. */
@@ -57,6 +57,39 @@ export function explainField(field: string, message: string, pieces: PieceContex
   return { field, label: text.label, message: TECHNICAL_RE.test(message) || !message.trim() ? text.fallback : message, productId: null };
 }
 
+/** Texto de la API pensado para el vendedor («mensaje», 23.76), si vino y no tiene jerga. */
+const userText = (payload: Record<string, unknown> | null): string | null => {
+  const t = typeof payload?.mensaje === "string" ? payload.mensaje.trim() : "";
+  return t && !TECHNICAL_RE.test(t) ? t : null;
+};
+
+/**
+ * 23.76: «errores» = [{ campo, texto, posicion?, producto_id? }], ya en castellano. Cada error de pieza se nombra con la
+ * pieza (por producto_id; si no, por posición). null si no vino: se usan los «campos» de siempre.
+ */
+function problemsFromErrores(payload: Record<string, unknown> | null, pieces: PieceContext): AcustockProblem[] | null {
+  const list = Array.isArray(payload?.errores) ? (payload!.errores as Array<Record<string, unknown>>) : null;
+  if (!list?.length) return null;
+  return list.map((e) => {
+    const field = typeof e.campo === "string" ? e.campo : "pc";
+    const text = typeof e.texto === "string" ? e.texto.trim() : "";
+    const pid = typeof e.producto_id === "number" ? e.producto_id : null;
+    const position = typeof e.posicion === "number" ? e.posicion : null;
+    const piece = pid != null ? pieces.find((p) => p.productId === pid) : position != null ? pieces[position - 1] : undefined;
+    if (field.startsWith("piezas[") || pid != null) {
+      const message = text.replace(/^Pieza \d+:\s*/, "");
+      return { field, label: piece?.name ?? (position != null ? `Pieza ${position}` : "Pieza"), message: !message || TECHNICAL_RE.test(message) ? explainField(field, message, pieces).message : message, productId: pid ?? piece?.productId ?? null };
+    }
+    const fallback = explainField(field, text, pieces);
+    // «Nombre: …» → la etiqueta es nuestra y el texto, el de AcuStock sin repetir el campo.
+    const message = text.replace(/^[^:]{1,40}:\s*/, "");
+    return { ...fallback, message: message && !TECHNICAL_RE.test(message) ? message : fallback.message };
+  });
+}
+
+/** El texto fijo que pidió el dueño para una PC bloqueada en AcuStock (409 «pc_bloqueada»). */
+export const LOCKED_MESSAGE = "Esta PC está bloqueada en AcuStock para cambios desde Smart Quotes";
+
 /** El error de AcuStock (o de Smart Quotes antes de mandar) como respuesta para la pantalla. */
 export function acustockErrorBody(error: unknown, pieces: PieceContext = []): { status: number; body: AcustockErrorBody } {
   if (!(error instanceof AcustockError)) {
@@ -64,19 +97,25 @@ export function acustockErrorBody(error: unknown, pieces: PieceContext = []): { 
     return { status: 400, body: { message, kind: "other", problems: [] } };
   }
   const s = error.status;
+  const payload = error.payload;
+  if (s === 409 && payload?.codigo === "pc_bloqueada") {
+    return { status: 409, body: { message: `${LOCKED_MESSAGE}. Para actualizarla desde acá, desbloqueala en AcuStock › PCs armadas. No se cambió nada.`, kind: "locked", problems: [] } };
+  }
   if (s === 422) {
-    const problems = Object.entries(error.fields ?? {}).map(([field, msg]) => explainField(field, String(msg), pieces));
+    const problems = problemsFromErrores(payload, pieces) ?? Object.entries(error.fields ?? {}).map(([field, msg]) => explainField(field, String(msg), pieces));
     return {
       status: 422,
       body: {
-        message: problems.length ? "AcuStock no aceptó la PC. Corregí lo que está marcado y probá de nuevo." : TECHNICAL_RE.test(error.message) ? "AcuStock no aceptó la PC." : error.message,
+        message: problems.length ? "AcuStock no aceptó la PC. Corregí lo que está marcado y probá de nuevo." : userText(payload) ?? (TECHNICAL_RE.test(error.message) ? "AcuStock no aceptó la PC." : error.message),
         kind: "invalid",
         problems,
       },
     };
   }
   if (s === 429) {
-    return { status: 429, body: { message: "AcuStock está recibiendo demasiados pedidos seguidos. Esperá un minuto y tocá «Reintentar».", kind: "busy", problems: [], retryAfterSeconds: 60 } };
+    const wait = typeof payload?.reintentar_en === "number" && payload.reintentar_en > 0 ? Math.min(Math.round(payload.reintentar_en), 3600) : 60;
+    const when = wait >= 120 ? `${Math.round(wait / 60)} minutos` : wait > 60 ? "un par de minutos" : "un minuto";
+    return { status: 429, body: { message: `AcuStock está recibiendo demasiados pedidos seguidos. Esperá ${when} y tocá «Reintentar».`, kind: "busy", problems: [], retryAfterSeconds: wait } };
   }
   if (s === 0 || s === 500 || s === 503 || s === 504) {
     return {
@@ -99,7 +138,7 @@ export function acustockErrorBody(error: unknown, pieces: PieceContext = []): { 
   if (s === 502) {
     return { status: 502, body: { message: error.message || "La tienda web no aceptó el cambio. AcuStock lo vuelve a intentar solo.", kind: "store", problems: [] } };
   }
-  return { status: 400, body: { message: TECHNICAL_RE.test(error.message) || /HTTP/.test(error.message) ? "AcuStock respondió con un error. Probá de nuevo en un rato." : error.message, kind: "other", problems: [] } };
+  return { status: 400, body: { message: userText(payload) ?? (TECHNICAL_RE.test(error.message) || /HTTP/.test(error.message) ? "AcuStock respondió con un error. Probá de nuevo en un rato." : error.message), kind: "other", problems: [] } };
 }
 
 /** Tira el error como respuesta HTTP con el cuerpo de arriba. */

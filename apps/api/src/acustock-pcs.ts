@@ -144,9 +144,21 @@ const https = (url: string | null | undefined) => (url && /^https:\/\//i.test(ur
 
 type PcRow = { acustockId: number | null; sku: string | null; name: string | null; webState: string | null; webStateText: string | null; link: string | null; versionSent: number | null; lastPushedAt: Date | null; lastCheckedAt: Date | null; lastError: string | null; lastResponse: unknown };
 
+/** Link al editor: el que manda AcuStock (23.76, editar_url) o, si no vino, el armado con la dirección de la API. */
+function editorUrlOf(pc: unknown, base: string | null, id: number | null): string | null {
+  const sent = pc && typeof pc === "object" ? (pc as Record<string, unknown>).editar_url : null;
+  return (typeof sent === "string" ? https(sent) : null) ?? (id ? acustockEditorUrl(base, id) : null);
+}
+
+/** true si en AcuStock marcaron «No dejar que Smart Quotes la cambie» (23.76, smartquotes.bloqueada). */
+function lockedOf(pc: unknown): boolean {
+  const sq = pc && typeof pc === "object" ? (pc as Record<string, unknown>).smartquotes : null;
+  return Boolean(sq && typeof sq === "object" && (sq as Record<string, unknown>).bloqueada === true);
+}
+
 function linkView(row: PcRow | null, base: string | null) {
   if (!row) return null;
-  return jsonSafe({ ...row, lastResponse: row.lastResponse ?? null, editorUrl: row.acustockId ? acustockEditorUrl(base, row.acustockId) : null });
+  return jsonSafe({ ...row, lastResponse: row.lastResponse ?? null, editorUrl: editorUrlOf(row.lastResponse, base, row.acustockId), locked: lockedOf(row.lastResponse) });
 }
 
 async function acustockBase(): Promise<string | null> {
@@ -155,20 +167,23 @@ async function acustockBase(): Promise<string | null> {
 }
 
 /**
- * Suma a cada pieza que devuelve AcuStock la foto y si está publicada en la web, del catálogo guardado en Smart Quotes
- * (AcuStock no los manda en la PC). Una pieza no publicada se publica solo para armado cuando sale la PC.
+ * Foto y «publicada en la web» de cada pieza: los manda AcuStock desde 23.76 (imagen, publicado_web, solo_armado); con una
+ * versión anterior salen del catálogo guardado en Smart Quotes. Una pieza no publicada se publica solo para armado.
  */
 async function withCatalogInfo(pc: Record<string, unknown>): Promise<Record<string, unknown>> {
   const piezas = Array.isArray(pc.piezas) ? (pc.piezas as Array<Record<string, unknown>>) : [];
   const ids = piezas.flatMap((p) => (typeof p.producto_id === "number" ? [p.producto_id] : []));
   if (!ids.length) return pc;
-  const rows = await db.acustockProduct.findMany({ where: { acustockId: { in: ids } }, select: { acustockId: true, imageUrl: true, webPublished: true } });
+  // Con todo lo que manda AcuStock (23.76) no hace falta leer el catálogo guardado.
+  const complete = piezas.every((p) => "imagen" in p && typeof p.publicado_web === "boolean");
+  const rows = complete ? [] : await db.acustockProduct.findMany({ where: { acustockId: { in: ids } }, select: { acustockId: true, imageUrl: true, webPublished: true } });
   const byId = new Map(rows.map((r) => [r.acustockId!, r]));
   return {
     ...pc,
     piezas: piezas.map((p) => {
       const r = typeof p.producto_id === "number" ? byId.get(p.producto_id) : undefined;
-      return { ...p, imagen_sq: https(r?.imageUrl) , publicado_web_sq: r?.webPublished ?? null };
+      const image = typeof p.imagen === "string" ? https(p.imagen) : null;
+      return { ...p, imagen_sq: image ?? https(r?.imageUrl), publicado_web_sq: typeof p.publicado_web === "boolean" ? p.publicado_web : r?.webPublished ?? null, solo_armado_sq: p.solo_armado === true };
     }),
   };
 }
@@ -332,7 +347,14 @@ export class AcustockPcController {
     } catch (error) {
       throwAcustockError(error, context);
     }
-    return jsonSafe({ pc: await withCatalogInfo(pc), existingId: typeof pc.id === "number" ? pc.id : null });
+    const estado = typeof pc.estado_previsto === "string" ? pc.estado_previsto : null;
+    return jsonSafe({
+      pc: await withCatalogInfo(pc),
+      existingId: typeof pc.id === "number" ? pc.id : null,
+      // 23.76: qué pasaría en la web si se guarda así (se_publicaria | sin_piezas | no_se_publica); null con una versión anterior.
+      expectedState: estado === "se_publicaria" || estado === "sin_piezas" || estado === "no_se_publica" ? estado : null,
+      editorUrl: typeof pc.id === "number" ? editorUrlOf(pc, await acustockBase(), pc.id) : null,
+    });
   }
 
   /** Crea la PC en AcuStock o actualiza la de este presupuesto (nunca duplica). */
@@ -343,8 +365,7 @@ export class AcustockPcController {
     try {
       result = await saveAcustockPc(input, { actor: actorName(user) });
     } catch (error) {
-      await this.remember(id, user.id, { piecesJson: pieces as unknown as Prisma.InputJsonValue, lastError: acustockErrorText(error, context) });
-      throwAcustockError(error, context);
+      return this.fail(id, user.id, error, context, { piecesJson: pieces as unknown as Prisma.InputJsonValue });
     }
     const { pc, created } = result;
     const row = await this.remember(id, user.id, {
@@ -384,20 +405,29 @@ export class AcustockPcController {
     return jsonSafe({ pc: linkView(row, await acustockBase()), detail: await withCatalogInfo(pc) });
   }
 
+  /**
+   * Un error de AcuStock: se guarda el último error y, si la respuesta trae la PC como quedó (502 de la tienda, 409 «PC
+   * bloqueada»), también su estado, para que la pantalla lo muestre sin otra lectura.
+   */
+  private async fail(id: string, userId: string, error: unknown, context: PieceContext = [], extra: Record<string, unknown> = {}): Promise<never> {
+    const stored = error instanceof AcustockError && error.payload?.pc && typeof error.payload.pc === "object" ? (error.payload.pc as Record<string, unknown>) : null;
+    const row = await this.remember(id, userId, {
+      ...extra,
+      ...(stored ? { ...pcSummary(stored), lastResponse: stored as Prisma.InputJsonValue, lastCheckedAt: new Date() } : {}),
+      lastError: acustockErrorText(error, context),
+    });
+    const { status, body } = acustockErrorBody(error, context);
+    throw new HttpException({ ...body, pc: stored ? linkView(row, await acustockBase()) : undefined }, status);
+  }
+
   private async setPublished(id: string, publish: boolean, publishAnyway: boolean, user: RequestUser) {
     const acustockId = await this.acustockId(id);
     let result: Awaited<ReturnType<typeof setAcustockPcPublished>>;
     try {
       result = await setAcustockPcPublished(acustockId, publish, publishAnyway, { actor: actorName(user) });
     } catch (error) {
-      // 502: la tienda rechazó el cambio, pero en AcuStock quedó hecho y viene la PC con su estado nuevo.
-      const stored = error instanceof AcustockError && error.payload?.pc && typeof error.payload.pc === "object" ? (error.payload.pc as Record<string, unknown>) : null;
-      const row = await this.remember(id, user.id, {
-        ...(stored ? { ...pcSummary(stored), lastResponse: stored as Prisma.InputJsonValue, lastCheckedAt: new Date() } : {}),
-        lastError: acustockErrorText(error),
-      });
-      const { status, body } = acustockErrorBody(error);
-      throw new HttpException({ ...body, pc: stored ? linkView(row, await acustockBase()) : undefined }, status);
+      // 502: la tienda rechazó el cambio pero en AcuStock quedó hecho; 409: la PC está bloqueada. Las dos traen la PC.
+      return this.fail(id, user.id, error);
     }
     let pc = result.pc;
     // Algunas respuestas traen solo el estado: si no vino la PC completa, se vuelve a leer.
