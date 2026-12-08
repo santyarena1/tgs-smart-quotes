@@ -26,12 +26,15 @@ const API_URL = resolveApiUrl();
 export class ApiError extends Error {
   status: number;
   code?: string;
+  /** Cuerpo completo de la respuesta de error (por ejemplo, los campos que marcó AcuStock). */
+  details?: unknown;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -101,7 +104,7 @@ export async function api<T = unknown>(
       : typeof payload?.message === "string"
         ? payload.message
         : `Error HTTP ${response.status}`;
-    throw new ApiError(message, response.status, payload?.error);
+    throw new ApiError(message, response.status, payload?.error, data);
   }
 
   return data as T;

@@ -401,7 +401,8 @@ export type AcustockFetch = (url: string, init: { method: string; headers: Recor
 
 /** Error de AcuStock con el detalle por campo que manda en un 422. */
 export class AcustockError extends Error {
-  constructor(message: string, readonly status: number, readonly fields: Record<string, string> | null = null) {
+  /** payload: el cuerpo completo de la respuesta (en un 502 de publicar trae la PC con su estado nuevo). */
+  constructor(message: string, readonly status: number, readonly fields: Record<string, string> | null = null, readonly payload: Record<string, unknown> | null = null) {
     super(message);
     this.name = "AcustockError";
   }
@@ -412,13 +413,16 @@ export async function acustockRequest(
   base: string,
   token: string,
   path: string,
-  opts: { method?: "GET" | "POST" | "PUT"; params?: Record<string, string>; body?: unknown; fetchImpl?: AcustockFetch | CatalogFetch } = {},
+  opts: { method?: "GET" | "POST" | "PUT"; params?: Record<string, string>; body?: unknown; fetchImpl?: AcustockFetch | CatalogFetch; actor?: string | null } = {},
 ): Promise<Record<string, unknown>> {
   const url = new URL(`${base}/${path}`);
   for (const [k, v] of Object.entries(opts.params ?? {})) url.searchParams.set(k, v);
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json", "User-Agent": "TGS-SmartQuotes/1" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  // Queda en la auditoría de AcuStock. Un header solo admite Latin-1: lo demás se cambia por «?».
+  const actor = opts.actor?.replace(/[^\x20-\x7e\xa0-\xff]/g, "?").trim().slice(0, 120);
+  if (actor) headers["X-Usuario"] = actor;
   let res: Awaited<ReturnType<AcustockFetch>>;
   try {
     res = await (opts.fetchImpl as AcustockFetch | undefined ?? (fetch as unknown as AcustockFetch))(url.toString(), {
@@ -436,6 +440,6 @@ export async function acustockRequest(
   const fields = body?.campos && typeof body.campos === "object" ? (body.campos as Record<string, string>) : null;
   if (res.status === 401) throw new AcustockError(message ?? "AcuStock rechazó la clave: generá una nueva allá y cargala en Configuración › AcuStock", 401);
   if (res.status === 403) throw new AcustockError(message ?? "La clave no tiene permiso para esto en AcuStock", 403);
-  throw new AcustockError(message ?? `AcuStock respondió HTTP ${res.status}`, res.status, fields);
+  throw new AcustockError(message ?? `AcuStock respondió HTTP ${res.status}`, res.status, fields, body);
 }
 

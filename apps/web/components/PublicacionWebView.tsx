@@ -20,6 +20,7 @@ import { IntegrationsCard } from "./IntegrationsCard";
 import { QuoteWebEditor } from "./QuoteWebEditor";
 import { EMPTY_PUBLICATION, loadPublication, publicationStatusLabel, publicationStatusTone, type Publication } from "./publication";
 import { AcustockPcPanel, webStateTone } from "./AcustockPcPanel";
+import { webStateInfo } from "../lib/acustock-pc";
 
 /** Estado de cada PC en AcuStock (con la clave de escritura cargada, las PCs se publican solo por AcuStock). */
 type AcustockPcs = {
@@ -375,8 +376,8 @@ export function PublicacionWebView() {
 
         {acustock.writeConfigured ? (
           <Alert tone="info">
-            Las PCs se publican por AcuStock: el botón «AcuStock» de cada PC la crea o actualiza allá (con el precio del
-            presupuesto) y la publica o despublica. Por WordPress solo queda «Despublicar», para sacar las que ya estaban.
+            Las PCs se publican por AcuStock: el botón «Crear en AcuStock» o «Actualizar en AcuStock» de cada PC te lleva paso a paso
+            (piezas, datos y vista previa) y después la publica o la saca de la web. Por WordPress solo queda «Despublicar», para sacar las que ya estaban.
           </Alert>
         ) : null}
 
@@ -476,13 +477,13 @@ export function PublicacionWebView() {
                       {viaAcustock ? (
                         <>
                           {acu?.acustockId ? (
-                            <Pill tone={webStateTone(acu.webState)}>AcuStock: {acu.webStateText ?? "creada, sin publicar"}</Pill>
+                            <Pill tone={webStateTone(acu.webState)}>AcuStock: {webStateInfo(acu.webState).label}</Pill>
                           ) : (
                             <Pill tone="neutral">AcuStock: sin crear</Pill>
                           )}
                           {acu?.link ? <a href={acu.link} target="_blank" rel="noreferrer">Ver en la tienda</a> : null}
-                          <button type="button" className="btn-dark btn-sm" onClick={() => setAcustockQuoteId(quote.id)}>
-                            AcuStock
+                          <button type="button" className="btn-dark btn-sm" onClick={() => setAcustockQuoteId(quote.id)} title="Crear o actualizar la PC en AcuStock, publicarla o sacarla de la web">
+                            {acu?.acustockId ? "Actualizar en AcuStock" : "Crear en AcuStock"}
                           </button>
                         </>
                       ) : null}
