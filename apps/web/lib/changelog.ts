@@ -8,6 +8,18 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.29.1",
+    date: "2026-12-08",
+    title: "PC en AcuStock: más datos de AcuStock",
+    items: [
+      "La foto de cada pieza y si está publicada en la web (o solo para armado) salen de AcuStock en el momento, no de la copia del catálogo",
+      "En «Revisar y mandar» se ve qué va a pasar en la web antes de mandar: se publica, no se publica porque faltan piezas con stock, o se guarda sin publicar",
+      "«Abrir en AcuStock» usa el link que da AcuStock",
+      "Los errores de AcuStock vienen en castellano y nombran la pieza exacta que falla; si AcuStock pide esperar, «Reintentar» cuenta el tiempo que indica",
+      "Si en AcuStock bloquearon la PC para cambios desde Smart Quotes, se avisa «Esta PC está bloqueada en AcuStock para cambios desde Smart Quotes», con el link para abrirla allá, y no se puede mandar (la vista previa sigue andando)",
+    ],
+  },
+  {
     version: "0.29.0",
     date: "2026-12-07",
     title: "PC armada a AcuStock, paso a paso",
