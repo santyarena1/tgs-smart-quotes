@@ -8,6 +8,14 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.29.2",
+    date: "2026-12-09",
+    title: "Arreglo: duplicar ítems en LITE",
+    items: [
+      "Al duplicar un ítem de un componente, el renglón nuevo ya no se pisa ni se corta con el componente siguiente: el componente crece con sus renglones",
+    ],
+  },
+  {
     version: "0.29.0",
     date: "2026-12-07",
     title: "PC armada a AcuStock, paso a paso",
