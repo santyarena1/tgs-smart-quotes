@@ -87,7 +87,8 @@ html:root:root:root:root:root:root .lite .lt-toggles .lt-pc:not(.on) { border-co
 @media (min-width: 1100px) {
   html:root:root:root:root:root:root .lite .lt-lines.pc { display: flex; flex-direction: column; }
   html:root:root:root:root:root:root .lite .lt-lines.pc > * { flex: 0 0 auto; }
-  html:root:root:root:root:root:root .lite .lt-lines.pc > .lt-comp { flex: 1 0 auto; max-height: 64px; align-content: center; }
+  html:root:root:root:root:root:root .lite .lt-lines.pc > .lt-comp { flex: 1 0 auto; align-content: center; }
+  html:root:root:root:root:root:root .lite .lt-lines.pc > .lt-comp:not(:has(> .lt-line ~ .lt-line)) { max-height: 64px; }
 }
 @media (min-height: 860px) {
   html:root:root:root:root:root:root .lite .lt-col { gap: 0.6rem; }
@@ -100,7 +101,7 @@ html:root:root:root:root:root:root .lite .lt-toggles .lt-pc:not(.on) { border-co
 
 /* Un punto más chico: los renglones se achican antes de que aparezca el scroll (y crecen si sobra lugar). */
 html:root:root:root:root:root:root .lite .lt-lines.pc .lt-comp { min-height: 28px; }
-html:root:root:root:root:root:root .lite .lt-lines.pc > .lt-comp { flex: 1 1 30px; }
+html:root:root:root:root:root:root .lite .lt-lines.pc > .lt-comp { flex: 1 0 auto; }
 html:root:root:root:root:root:root .lite .lt-lines.pc .lt-line .lt-cell { height: 27px; }
 html:root:root:root:root:root:root .lite .lt-lines.pc .lt-line-btn { height: 22px; width: 22px; }
 html:root:root:root:root:root:root .lite .lt-lines.pc .lt-slot { margin: 0; }
