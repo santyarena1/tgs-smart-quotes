@@ -54,4 +54,40 @@ describe("errores de AcuStock en castellano", () => {
     const err = new AcustockError("Datos inválidos", 422, { precio_fijo: 'Con "precio_modo": "fijo" poné el precio de la PC.' });
     expect(acustockErrorText(err)).toBe("AcuStock no aceptó la PC. Corregí lo que está marcado y probá de nuevo. Precio: Poné un precio mayor a cero.");
   });
+
+  it("23.76: usa «errores» con producto_id para nombrar la pieza, aunque la posición no coincida", () => {
+    const err = new AcustockError("Datos inválidos", 422, { "piezas[0].producto_id": "x" }, {
+      ok: false,
+      errores: [
+        { campo: "piezas[0].producto_id", texto: "Pieza 1: «RTX 3070» está dado de baja en AcuStock.", posicion: 1, producto_id: 102 },
+        { campo: "nombre", texto: "Nombre: poné el nombre de la PC." },
+      ],
+    });
+    const { body } = acustockErrorBody(err, pieces);
+    expect(body.problems).toEqual([
+      { field: "piezas[0].producto_id", label: "PLACA DE VIDEO RTX 3070", message: "«RTX 3070» está dado de baja en AcuStock.", productId: 102 },
+      { field: "nombre", label: "Nombre", message: "poné el nombre de la PC.", productId: null },
+    ]);
+  });
+
+  it("23.76: sin «errores» sigue usando los campos de siempre", () => {
+    const err = new AcustockError("Datos inválidos", 422, { nombre: "Poné el nombre." }, { ok: false, campos: { nombre: "Poné el nombre." } });
+    expect(acustockErrorBody(err, pieces).body.problems).toMatchObject([{ label: "Nombre", message: "Poné el nombre." }]);
+  });
+
+  it("23.76: reintentar_en marca la espera del 429", () => {
+    expect(acustockErrorBody(new AcustockError("x", 429, null, { reintentar_en: 600 })).body).toMatchObject({ retryAfterSeconds: 600, message: expect.stringMatching(/10 minutos/) });
+    expect(acustockErrorBody(new AcustockError("x", 429, null, {})).body.retryAfterSeconds).toBe(60);
+  });
+
+  it("23.76: 409 pc_bloqueada con el texto pedido", () => {
+    const { status, body } = acustockErrorBody(new AcustockError("La PC está bloqueada…", 409, null, { ok: false, codigo: "pc_bloqueada", id: 5, pc: { id: 5 } }));
+    expect(status).toBe(409);
+    expect(body.kind).toBe("locked");
+    expect(body.message.startsWith("Esta PC está bloqueada en AcuStock para cambios desde Smart Quotes")).toBe(true);
+  });
+
+  it("23.76: «mensaje» de AcuStock cuando no hay otro texto propio", () => {
+    expect(acustockErrorBody(new AcustockError("Acción inválida: accion=publicar", 400, null, { mensaje: "La acción tiene que ser publicar o despublicar." })).body.message).toBe("La acción tiene que ser publicar o despublicar.");
+  });
 });

@@ -102,7 +102,7 @@ export async function acustockWriteConnection(): Promise<{ base: string; token: 
 /** Link al editor de la PC en AcuStock (la base es …/api/v1). */
 export function acustockEditorUrl(base: string | null | undefined, id: number): string | null {
   const root = normalizeAcustockBase(base ?? "")?.replace(/\/api\/v1$/, "");
-  return root ? `${root}/catalogo/pc_armada_editar?id=${id}` : null;
+  return root ? `${root}/pages/catalogo/pc_armada_editar?id=${id}` : null;
 }
 
 /** La PC que viene en la respuesta de AcuStock (algunas rutas la mandan dentro de "pc"). */

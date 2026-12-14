@@ -8,6 +8,10 @@ import {
   buildPcRequest,
   describeNotices,
   describeSend,
+  expectedStateNotice,
+  expectedStateOf,
+  LOCKED_MESSAGE,
+  type ExpectedState,
   initialForm,
   needsPublishAnyway,
   problemBody,
@@ -55,6 +59,8 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
   const [step, setStep] = useState<Step>("piezas");
   const [preview, setPreview] = useState<AcuPc | null>(null);
   const [existingId, setExistingId] = useState<number | null>(null);
+  const [expected, setExpected] = useState<ExpectedState | null>(null);
+  const [previewEditorUrl, setPreviewEditorUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ body: ProblemBody; retry: (() => void) | null } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -111,6 +117,9 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
   const piecesOk = !missing.length && pieceCount > 0;
   const pc = data?.pc ?? null;
   const exists = Boolean(pc?.acustockId) || existingId != null;
+  /** Bloqueada en AcuStock («No dejar que Smart Quotes la cambie»): se ve y se calcula, pero no se puede mandar. */
+  const locked = Boolean(pc?.locked) || problem?.body.kind === "locked";
+  const editorUrl = pc?.editorUrl ?? previewEditorUrl;
   const wasManual = detail?.web?.descripcion_modo === "manual";
 
   /* ————— acciones ————— */
@@ -133,9 +142,11 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
   const request = (suggestName = false) => buildPcRequest(rows, form!, { suggestName, wasManualDescription: wasManual });
 
   const doPreview = () => run("preview", async () => {
-    const r = await api<{ pc: AcuPc; existingId: number | null }>(`/quotes/${quoteId}/acustock-pc/preview`, { method: "POST", body: request() });
+    const r = await api<{ pc: AcuPc; existingId: number | null; expectedState?: ExpectedState | null; editorUrl?: string | null }>(`/quotes/${quoteId}/acustock-pc/preview`, { method: "POST", body: request() });
     setPreview(r.pc);
     setExistingId(r.existingId);
+    setExpected(r.expectedState ?? null);
+    setPreviewEditorUrl(r.editorUrl ?? null);
   });
 
   const doSuggestName = () => run("suggest", async () => {
@@ -220,7 +231,7 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
         <>
           <button type="button" className="btn-ghost" disabled={isBusy} onClick={() => goTo("datos")}>Volver a los datos</button>
           <span className="spacer" />
-          <button type="button" disabled={isBusy || !preview} onClick={() => void doSave()}>
+          <button type="button" disabled={isBusy || !preview || locked} title={locked ? LOCKED_MESSAGE : undefined} onClick={() => void doSave()}>
             {busy === "save" ? "Mandando a AcuStock…" : saveLabel}
           </button>
         </>
@@ -253,8 +264,17 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
             onGo={goTo}
           />
 
+          {locked && problem?.body.kind !== "locked" ? (
+            <div className="alert alert-info acu-problem">
+              <strong>{LOCKED_MESSAGE}.</strong>
+              <span>Alguien la editó en AcuStock y marcó «No dejar que Smart Quotes la cambie». Podés ver la vista previa, pero para mandar cambios hay que desbloquearla allá.</span>
+              {editorUrl ? <a href={editorUrl} target="_blank" rel="noreferrer">Abrir en AcuStock ↗</a> : null}
+            </div>
+          ) : null}
+
           {problem ? (
             <ProblemBox
+              editorUrl={problem.body.kind === "locked" ? editorUrl : null}
               body={problem.body}
               busy={isBusy}
               onRetry={problem.retry}
@@ -307,6 +327,7 @@ export function AcustockPcPanel({ quoteId, onClose, onChanged }: { quoteId: stri
               {busy === "preview" ? <Loading label="AcuStock está calculando el precio, el stock y la compatibilidad…" /> : preview ? (
                 <>
                   <span className="muted">Vista previa calculada por AcuStock. Todavía no se guardó nada.</span>
+                  <NoticeList notices={[expectedStateNotice(expectedStateOf(expected, preview, form))]} />
                   <PreviewView pc={preview} />
                 </>
               ) : !problem ? (

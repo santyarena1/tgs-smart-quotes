@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acuPesosToCents, buildPcRequest, describeNotices, describeSend, initialForm, parsePct, problemBody, webStateInfo, type AcuPc, type PcForm, type PieceRow } from "./acustock-pc";
+import { expectedStateOf, acuPesosToCents, buildPcRequest, describeNotices, describeSend, initialForm, parsePct, problemBody, webStateInfo, type AcuPc, type PcForm, type PieceRow } from "./acustock-pc";
 
 const quote = { number: "P-0042", name: "PC Ryzen 7", version: 2, priceCents: "125000000", imageUrl: "https://img/pc.webp" };
 
@@ -101,5 +101,19 @@ describe("avisos y estados en castellano", () => {
   it("lee el detalle del error que manda la API", () => {
     expect(problemBody({ message: "AcuStock no aceptó la PC.", kind: "invalid", problems: [{ field: "nombre", label: "Nombre", message: "x", productId: null }] })?.problems).toHaveLength(1);
     expect(problemBody({ message: "Bad Request", statusCode: 400 })).toBeNull();
+  });
+});
+
+describe("23.76: estado previsto y mensajes", () => {
+  const sinStock: AcuPc = { piezas: [{ producto_id: 1, nombre: "RTX", cantidad: 1, sin_stock: true }], stock_pc: 0 };
+  it("usa el estado que manda AcuStock y, si no vino, lo deduce de la vista previa", () => {
+    expect(expectedStateOf("se_publicaria", sinStock, { publish: true, publishAnyway: false })).toBe("se_publicaria");
+    expect(expectedStateOf(null, sinStock, { publish: true, publishAnyway: false })).toBe("sin_piezas");
+    expect(expectedStateOf(null, sinStock, { publish: true, publishAnyway: true })).toBe("se_publicaria");
+    expect(expectedStateOf(undefined, sinStock, { publish: false, publishAnyway: false })).toBe("no_se_publica");
+  });
+  it("prefiere el «mensaje» para el vendedor en los avisos", () => {
+    const n = describeNotices({ avisos: [{ tipo: "imagen", texto: 'No se cargó: "url" inválida', mensaje: "No se pudo cargar la foto: el link no es una imagen." }] });
+    expect(n.map((x) => x.text)).toEqual(["No se pudo cargar la foto: el link no es una imagen."]);
   });
 });
