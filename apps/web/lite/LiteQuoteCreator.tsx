@@ -389,6 +389,8 @@ export function LiteQuoteCreator() {
   const [products, setProducts] = useState<Product[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [editing, setEditing] = useState<{ id: string; visibleNumber: string; observation: string | null; version: QuoteVersion | null } | null>(null);
+  /** El presupuesto tal como se creó (versión 1): a eso vuelve «Restaurar al original». */
+  const [originalQuote, setOriginalQuote] = useState<Quote | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
   const [pcLines, setPcLines] = useState<PcLine[]>([]);
@@ -1093,6 +1095,7 @@ export function LiteQuoteCreator() {
     setRefSavedKey(null);
     setRefOpen(false);
     setEditing(null);
+    setOriginalQuote(null);
     try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* sin storage */ }
     searchRef.current?.focus();
   }
@@ -1104,6 +1107,24 @@ export function LiteQuoteCreator() {
     setNotice(null);
     try {
       const quote = await api<Quote>(`/quotes/${summary.id}`);
+      applyQuote(quote);
+      const first = quote.versions?.find((v) => v.version === 1);
+      setOriginalQuote(first?.items?.length ? { ...quote, version: first, versions: [first] } : null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  /** Vuelve el formulario al contenido original del presupuesto (versión 1). Se aplica al guardar. */
+  function restoreOriginal() {
+    if (!originalQuote || busy) return;
+    applyQuote(originalQuote);
+    setNotice("Restaurado al original. Guardá para dejarlo así.");
+  }
+
+  function applyQuote(quote: Quote) {
+    {
       setName(quote.internalName);
       setCustomerId(quote.customerId ?? "");
       setIsBuiltPc(quote.isBuiltPc);
@@ -1129,9 +1150,6 @@ export function LiteQuoteCreator() {
       setRefImage(quote.referenceImageUrl && quote.referenceImageKey ? { url: quote.referenceImageUrl, key: quote.referenceImageKey } : null);
       setRefSavedKey(quote.referenceImageKey ?? null);
       setEditing({ id: quote.id, visibleNumber: quote.visibleNumber, observation: getActiveVersion(quote)?.publicObservation ?? null, version: getActiveVersion(quote) ?? null });
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      setError(errorMessage(err));
     }
   }
 
@@ -1454,6 +1472,7 @@ export function LiteQuoteCreator() {
                 ? <>🔒 {editing.visibleNumber} está en una colección protegida ({protectedCollectionsOf(collections, editing.id).map((c) => c.name).join(", ")}): al guardar se crea un presupuesto nuevo y el original no se toca.</>
                 : <>Modificás {editing.visibleNumber}: al guardar se registra como versión nueva (si ya fue enviado, el original queda intacto).</>}
             </span>
+            {originalQuote ? <button type="button" className="lt-btn ghost sm" onClick={restoreOriginal} title="Vuelve los productos y precios a como se creó este presupuesto">Restaurar al original</button> : null}
             <button type="button" className="lt-btn ghost sm" onClick={resetForm}>Cancelar edición</button>
           </div>
         ) : null}
@@ -1724,7 +1743,7 @@ export function LiteQuoteCreator() {
         editingId={editing?.id ?? null}
         onEdit={(q) => void startEdit(q)}
         onDeleted={(q) => { if (editing?.id === q.id) resetForm(); setNotice(`${q.visibleNumber} eliminado.`); }}
-        onDuplicated={(copy) => setNotice(`Duplicado como ${copy.visibleNumber}: ${copy.internalName}.`)}
+        onDuplicated={(copy) => { void startEdit(copy).then(() => setNotice(`Duplicado como ${copy.visibleNumber}: ahora estás editando la copia. «Restaurar al original» la deja como el presupuesto del que salió.`)); }}
         onWeb={openWebFromPanel}
       />
     </div>

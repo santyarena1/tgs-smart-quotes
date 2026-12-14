@@ -8,6 +8,15 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.29.5",
+    date: "2026-12-14",
+    title: "Duplicar en LITE abre la copia y se puede restaurar",
+    items: [
+      "Al tocar «Duplicar» se crea un presupuesto nuevo y se abre enseguida para editarlo",
+      "Al editar un presupuesto aparece «Restaurar al original»: vuelve los productos y precios a como se creó (se aplica al guardar)",
+    ],
+  },
+  {
     version: "0.29.4",
     date: "2026-12-14",
     title: "Arreglo: duplicar presupuestos en LITE",
