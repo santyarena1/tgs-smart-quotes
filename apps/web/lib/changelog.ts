@@ -8,6 +8,14 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.29.4",
+    date: "2026-12-14",
+    title: "Arreglo: duplicar presupuestos en LITE",
+    items: [
+      "«Duplicar» en el listado y en las colecciones volvía a andar: fallaba en los presupuestos sin productos entregados por el cliente",
+    ],
+  },
+  {
     version: "0.29.3",
     date: "2026-12-14",
     title: "PC en AcuStock: más datos de AcuStock",

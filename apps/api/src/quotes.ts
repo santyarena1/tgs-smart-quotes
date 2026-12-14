@@ -598,10 +598,10 @@ export class QuotesController{
           profitCents:totalsRow.profitCents,
           effectiveMarkupBps:totalsRow.effectiveMarkupBps,
           publicObservation:sourceVersion.publicObservation,
-          pdfOverrides:sourceVersion.pdfOverrides,
-          tradeIns:sourceVersion.tradeIns,
+          pdfOverrides:jsonField(sourceVersion.pdfOverrides),
+          tradeIns:jsonField(sourceVersion.tradeIns),
           resolvedPdfConfig:sourceVersion.resolvedPdfConfig,
-          financingSnapshot:sourceVersion.financingSnapshot,
+          financingSnapshot:jsonField(sourceVersion.financingSnapshot),
           ...webQuoteTiming(new Date(), sourceVersion.webMeta),
         }});
         await tx.quoteItem.createMany({data:itemRows.map((item:any)=>({...item,versionId:version.id}))});
