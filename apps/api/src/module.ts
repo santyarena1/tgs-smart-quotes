@@ -4,6 +4,7 @@ import {AuthController} from './auth.js';
 import {AuthGuard, Public, RateLimitGuard, SpanishExceptionFilter} from './infrastructure.js';
 import {CustomerController, PcLineController, ProductsController} from './products.js';
 import {CollectionsController, QuotesController, RequestsController} from './quotes.js';
+import {QuoteImportController} from './quote-import.js';
 import {CombosController} from './combos.js';
 import {FinancingController, SettingsController} from './settings.js';
 import {ExtensionSettingsController} from './extension-settings.js';
@@ -63,6 +64,7 @@ class HealthController {
     PcLineController,
     CombosController,
     QuoteSearchController,
+    QuoteImportController,
     QuotesController,
     PdfController,
     CollectionPdfController,
