@@ -8,6 +8,17 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.30.0",
+    date: "2026-12-28",
+    title: "Formal a Consumidor Final, WiFi automático y pregunta de PC armada",
+    items: [
+      "Tema Año Nuevo por defecto para todos los usuarios (reemplaza a Navidad): rojos, blancos y dorados metalizados con fuegos artificiales, copas que brindan al hacer clic y mensaje de bienvenida \"Gracias por ser parte de nuestra historia\" al ingresar",
+      "En el presupuesto formal, si no tenés los datos del cliente, un botón usa la empresa «Consumidor Final» ya cargada",
+      "La nota de placa WiFi ahora arranca apagada salvo en una PC armada, y se apaga sola si algún ítem trae WiFi (WIFI, WF, WFE…) para no ofrecerla dos veces",
+      "LITE: al crear con «PC armada» tildada pregunta «¿El presupuesto creado se considera PC armada?». Si respondés No, se crea sin la leyenda automática de PRESUPUESTO THEGAMERSHOP y sin nota de WiFi",
+    ],
+  },
+  {
     version: "0.29.5",
     date: "2026-12-14",
     title: "Duplicar en LITE abre la copia y se puede restaurar",

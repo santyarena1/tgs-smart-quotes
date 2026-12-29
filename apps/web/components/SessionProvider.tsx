@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, ApiError } from "../lib/api";
 import type { AuthUser } from "../lib/types";
 import { LoginView } from "./LoginView";
+import { GraciasOverlay } from "./GraciasOverlay";
 import { SkinWelcomeModal } from "./SkinWelcomeModal";
 import { Alert, Loading } from "./shared";
 
@@ -22,6 +23,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [skinPrompt, setSkinPrompt] = useState(false);
+  const [thanks, setThanks] = useState(false);
+
+  // Mensaje de bienvenida del tema Año Nuevo: SOLO la primera vez que cada usuario ingresa después de agregarlo
+  // (queda marcado en este navegador). Para verlo de nuevo en pruebas: abrir la app con ?gracias=1.
+  useEffect(() => {
+    if (!user) return;
+    const key = `tgs.thanks.v1.${user.id}`;
+    let force = false;
+    try { force = new URLSearchParams(window.location.search).has("gracias"); } catch { /* nada */ }
+    try {
+      if (!force && localStorage.getItem(key)) return;
+      localStorage.setItem(key, new Date().toISOString());
+    } catch { /* sin almacenamiento: se muestra esta vez */ }
+    setThanks(true);
+  }, [user]);
 
   const refreshSession = useCallback(async () => {
     try {
@@ -85,6 +101,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   return (
     <SessionContext.Provider value={value}>
       {children}
+      {thanks ? <GraciasOverlay onDone={() => setThanks(false)} /> : null}
       {skinPrompt ? <SkinWelcomeModal onDone={() => setSkinPrompt(false)} /> : null}
     </SessionContext.Provider>
   );

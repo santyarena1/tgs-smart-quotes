@@ -18,7 +18,7 @@ const IVA_OPTIONS: Array<[string, string]> = [
  * Alta de cliente desde el creador de presupuestos. Se elige si es consumidor final o empresa; la empresa
  * lleva razón social, CUIT, condición frente al IVA y datos de contacto.
  */
-export function LiteNewCustomer({ onCreated, onCancel, initialKind = "PERSONA", lockKind = false, title, intro, submitLabel }: {
+export function LiteNewCustomer({ onCreated, onCancel, initialKind = "PERSONA", lockKind = false, title, intro, submitLabel, extra }: {
   onCreated: (customer: Customer) => void;
   onCancel: () => void;
   initialKind?: NewCustomerKind;
@@ -27,6 +27,8 @@ export function LiteNewCustomer({ onCreated, onCancel, initialKind = "PERSONA", 
   title?: string;
   intro?: string;
   submitLabel?: string;
+  /** Acción alternativa que se muestra bajo la introducción (p. ej. usar una empresa ya cargada). */
+  extra?: React.ReactNode;
 }) {
   const [kind, setKind] = useState<NewCustomerKind>(initialKind);
   const [form, setForm] = useState({
@@ -79,6 +81,7 @@ export function LiteNewCustomer({ onCreated, onCancel, initialKind = "PERSONA", 
       <form className="lt-card lt-modal-card" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}>
         <h2>{title ?? "Cliente nuevo"}</h2>
         {intro ? <p className="lt-muted lt-modal-intro">{intro}</p> : null}
+        {extra ? <div className="lt-modal-extra">{extra}</div> : null}
         {error ? <div className="lt-alert err" role="alert">{error}</div> : null}
 
         {lockKind ? null : (

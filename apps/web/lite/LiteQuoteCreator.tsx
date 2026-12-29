@@ -428,6 +428,10 @@ export function LiteQuoteCreator() {
   const [webMode, setWebMode] = useState(false);
   /** Nota de placa WiFi: el PDF ofrece la placa en un bloque naranja (no suma al total), salvo que la PC ya traiga WiFi. */
   const [wifiNote, setWifiNote] = useState(true);
+  /** true cuando la persona tocó el tilde a mano: deja de seguirse sola la regla automática (PC armada sin WiFi). */
+  const wifiTouched = useRef(false);
+  /** Pregunta "¿se considera PC armada?" pendiente: guarda lo que se iba a crear hasta que se responda. */
+  const [pcAsk, setPcAsk] = useState<{ kind: PdfKind; customer?: Customer; options?: PdfQuickOptions | null } | null>(null);
   /** Presupuesto de la lista desde el que se arma un Presupuesto Web. Vacío: usa el creador. */
   const [webSource, setWebSource] = useState<{ lines: Line[]; name: string; customerId: string; observation: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -481,6 +485,16 @@ export function LiteQuoteCreator() {
   const [wiped, setWiped] = useState<{ label: string; undo: () => void } | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const linesRef = useRef<Line[]>([]);
+  /**
+   * Nota de placa WiFi automática: arranca tildada solo en PC armada y se apaga sola en cuanto algún ítem
+   * (WIFI, WF, WFE, AX…) indica que la PC ya trae WiFi, para no ofrecerla dos veces. Si la persona la tocó a mano se respeta,
+   * salvo que haya WiFi en los ítems: ahí nunca se ofrece.
+   */
+  const itemsHaveWifi = hasWifi(lines.filter((l) => l.name.trim()));
+  useEffect(() => {
+    if (itemsHaveWifi) { setWifiNote(false); return; }
+    if (!wifiTouched.current) setWifiNote(isBuiltPc);
+  }, [itemsHaveWifi, isBuiltPc]);
   const submitRef = useRef<(kind: PdfKind) => Promise<void>>(async () => {});
 
   useEffect(() => {
@@ -860,8 +874,20 @@ export function LiteQuoteCreator() {
     setIsBuiltPc(next);
   }
 
+  /** Antes de crear: con "PC armada" tildada se pregunta si de verdad lo es (puede ser solo RAM y VGA con el tilde olvidado). */
   async function submit(kind: PdfKind, customerOverride?: Customer, pdfOptions?: PdfQuickOptions | null) {
     if (busy) return;
+    const invalid = validate(lines);
+    if (invalid) { setError(invalid); return; }
+    if (isBuiltPc) { setPcAsk({ kind, customer: customerOverride, options: pdfOptions }); return; }
+    await createQuoteNow(kind, false, customerOverride, pdfOptions);
+  }
+
+  async function createQuoteNow(kind: PdfKind, builtPc: boolean, customerOverride?: Customer, pdfOptions?: PdfQuickOptions | null) {
+    if (busy) return;
+    const isBuiltPc = builtPc; // sombrea el estado: lo que vale es la respuesta de la pregunta
+    // La nota de placa WiFi solo va en PC armada y nunca si algún ítem ya trae WiFi.
+    const offerWifiNote = wifiNote && isBuiltPc && !hasWifi(lines.filter((l) => l.name.trim()));
     const invalid = validate(lines);
     if (invalid) { setError(invalid); return; }
     const given = tradeIns.filter((t) => t.name.trim() || t.valueArs.trim());
@@ -900,7 +926,7 @@ export function LiteQuoteCreator() {
             : null,
           // La copia no entra a las colecciones protegidas (ahí queda el original).
           collectionIds: guarded.length ? collectionIds.filter((id) => !guarded.some((c) => c.id === id)) : collectionIds,
-          pdfOverrides: wifiOverrides(editing?.version?.pdfOverrides, wifiNote),
+          pdfOverrides: wifiOverrides(editing?.version?.pdfOverrides, offerWifiNote),
           items: ordered.map((l, position) => ({
             productId: l.productId || null,
             name: l.name.trim(),
@@ -958,6 +984,9 @@ export function LiteQuoteCreator() {
     pendingFormalOptions.current = options;
     setFormalCompanyOpen(true);
   }
+
+  /** Empresa ya cargada que se llama "Consumidor Final": sirve para un formal cuando no hay datos del cliente. */
+  const consumidorFinal = customers.find((c) => c.kind === "EMPRESA" && /^\s*consumidor\s+final\s*$/i.test(c.name));
 
   /** PDF detallado: primero los ajustes rápidos, después se crea. */
   function startDetailed() {
@@ -1025,6 +1054,7 @@ export function LiteQuoteCreator() {
       setLines(snap.lines);
       setName(snap.name);
       setWebMode(snap.webMode);
+      wifiTouched.current = true;
       setWifiNote(snap.wifiNote);
       setCustomerId(snap.customerId);
       setBulkMarkup(snap.bulkMarkup);
@@ -1054,6 +1084,7 @@ export function LiteQuoteCreator() {
     setTradeOpen(false);
     setTradeIns([]);
     setTradeShowValues(true);
+    wifiTouched.current = false;
     setWifiNote(true);
     refJob.discard();
     setRefImage(null);
@@ -1089,6 +1120,7 @@ export function LiteQuoteCreator() {
     setTradeOpen(false);
     setTradeIns([]);
     setTradeShowValues(true);
+    wifiTouched.current = false;
     setWifiNote(true);
     refJob.discard();
     setRefImage(null);
@@ -1146,6 +1178,7 @@ export function LiteQuoteCreator() {
       const savedTrade = getActiveVersion(quote)?.tradeIns;
       setTradeIns(savedTrade?.items.map((i) => ({ key: crypto.randomUUID(), name: i.name, valueArs: centsToInput(i.valueCents) })) ?? []);
       setTradeShowValues(savedTrade?.showValues ?? true);
+      wifiTouched.current = true;
       setWifiNote(getActiveVersion(quote)?.pdfOverrides?.offerWifi === "MOSTRAR");
       setRefImage(quote.referenceImageUrl && quote.referenceImageKey ? { url: quote.referenceImageUrl, key: quote.referenceImageKey } : null);
       setRefSavedKey(quote.referenceImageKey ?? null);
@@ -1361,12 +1394,39 @@ export function LiteQuoteCreator() {
           }}
         />
       ) : null}
+      {pcAsk ? (
+        <div className="lt-modal" role="dialog" aria-modal="true" aria-label="¿PC armada?" onMouseDown={(e) => { if (e.target === e.currentTarget) setPcAsk(null); }}>
+          <div className="lt-card lt-modal-card" onKeyDown={(e) => { if (e.key === "Escape") setPcAsk(null); }}>
+            <h3>¿El presupuesto creado se considera PC armada?</h3>
+            <p className="lt-muted lt-modal-intro">Si es que no, se crea como productos sueltos: sin la leyenda automática de PRESUPUESTO THEGAMERSHOP como primer ítem y sin la nota de placa WiFi.</p>
+            <div className="lt-modal-foot">
+              <button type="button" className="lt-btn ghost" onClick={() => setPcAsk(null)}>Cancelar</button>
+              <button type="button" className="lt-btn ghost" autoFocus onClick={() => { const a = pcAsk; setPcAsk(null); void createQuoteNow(a.kind, false, a.customer, a.options); }}>No</button>
+              <button type="button" className="lt-btn" onClick={() => { const a = pcAsk; setPcAsk(null); void createQuoteNow(a.kind, true, a.customer, a.options); }}>Sí</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {formalCompanyOpen ? (
         <LiteNewCustomer
           initialKind="EMPRESA"
           lockKind
           title="Empresa para el presupuesto formal"
           intro="El presupuesto formal va a nombre de una empresa. Cargá sus datos y se genera al instante; si ya la tenés cargada, cerrá esto y elegila en Cliente."
+          extra={consumidorFinal ? (
+            <button
+              type="button"
+              className="lt-btn ghost"
+              onClick={() => {
+                setFormalCompanyOpen(false);
+                setCustomerId(consumidorFinal.id);
+                void submit("FORMAL", consumidorFinal, pendingFormalOptions.current);
+                pendingFormalOptions.current = null;
+              }}
+            >
+              Usar “{consumidorFinal.name}” (sin cargar datos)
+            </button>
+          ) : undefined}
           submitLabel="Crear empresa y generar presupuesto"
           onCancel={() => setFormalCompanyOpen(false)}
           onCreated={(customer) => {
@@ -1534,7 +1594,7 @@ export function LiteQuoteCreator() {
           </button>
           <div className="lt-options">
           <label className={`wifi-note${wifiNote ? " on" : ""}`} title="El PDF ofrece una placa WiFi PCIe en un bloque naranja, sin sumarla al total">
-            <input type="checkbox" checked={wifiNote} onChange={(e) => setWifiNote(e.target.checked)} disabled={Boolean(busy) || webBusy} />
+            <input type="checkbox" checked={wifiNote} onChange={(e) => { wifiTouched.current = true; setWifiNote(e.target.checked); }} disabled={Boolean(busy) || webBusy} />
             <span>Agregar Nota de Placa Wifi</span>
             {wifiNote && hasWifi(lines.filter((l) => l.name.trim())) ? (
               <span className="wifi-note-hint">La PC ya trae WiFi: la nota no va a salir en el PDF.</span>
