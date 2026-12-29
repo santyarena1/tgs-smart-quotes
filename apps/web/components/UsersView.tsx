@@ -2,13 +2,14 @@
 
 import {FormEvent, useCallback, useEffect, useState} from "react";
 import {api} from "../lib/api";
-import {Alert, Loading} from "./shared";
+import {Alert, Checkbox, Loading} from "./shared";
 
 type Branch = {
   id: string;
   name: string;
   address: string | null;
   phones: string | null;
+  fastMode?: boolean;
   _count?: {users: number};
 };
 type UserRow = {
@@ -30,7 +31,7 @@ type UserDraft = {
 };
 
 const emptyUser: UserDraft = {username: "", displayName: "", password: "", role: "VENDEDOR", branchId: ""};
-const emptyBranch = {name: "", address: "", phones: ""};
+const emptyBranch = {name: "", address: "", phones: "", fastMode: false};
 
 export function UsersView() {
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -111,6 +112,7 @@ export function UsersView() {
       name: branch.name,
       address: branch.address ?? "",
       phones: branch.phones ?? "",
+      fastMode: Boolean(branch.fastMode),
     } : emptyBranch);
   }
 
@@ -178,11 +180,11 @@ export function UsersView() {
       </div>
       <div className="table-wrap branches-table-wrap">
         <table className="branches-table">
-          <thead><tr><th>Nombre</th><th>Dirección del PDF</th><th>Teléfonos del PDF</th><th>Usuarios</th><th /></tr></thead>
+          <thead><tr><th>Nombre</th><th>Dirección del PDF</th><th>Teléfonos del PDF</th><th>Modo rápido</th><th>Usuarios</th><th /></tr></thead>
           <tbody>{branches.map((branch) => (
             <tr key={branch.id}>
               <td className="cell-strong">{branch.name}</td><td>{branch.address || "Hereda Empresa"}</td>
-              <td>{branch.phones || "Hereda Empresa"}</td><td>{branch._count?.users ?? 0}</td>
+              <td>{branch.phones || "Hereda Empresa"}</td><td>{branch.fastMode ? "Sí" : "No"}</td><td>{branch._count?.users ?? 0}</td>
               <td><div className="row-actions">
                 <button type="button" className="btn-ghost btn-sm" onClick={() => editBranch(branch)}>Editar</button>
                 <button type="button" className="btn-ghost btn-sm" onClick={() => void removeBranch(branch)}>Eliminar</button>
@@ -215,6 +217,10 @@ export function UsersView() {
             <label className="field"><span className="field-label">Nombre</span><input required value={branchDraft.name} onChange={(e) => setBranchDraft({...branchDraft, name: e.target.value})} /></label>
             <label className="field"><span className="field-label">Dirección del encabezado</span><input value={branchDraft.address} onChange={(e) => setBranchDraft({...branchDraft, address: e.target.value})} /><span className="field-hint">Vacío = usa la dirección global de Empresa.</span></label>
             <label className="field"><span className="field-label">Teléfonos del encabezado</span><input value={branchDraft.phones} onChange={(e) => setBranchDraft({...branchDraft, phones: e.target.value})} /><span className="field-hint">Vacío = usa los teléfonos globales de Empresa.</span></label>
+            <div className="field">
+              <Checkbox label="Modo rápido para los usuarios de esta sucursal" checked={branchDraft.fastMode} onChange={(fastMode) => setBranchDraft({...branchDraft, fastMode})} />
+              <span className="field-hint">Para PCs lentas: usa el tema Original sin fondo animado ni efectos, y saca la versión LITE. Se aplica la próxima vez que cada usuario abra el sistema.</span>
+            </div>
           </div>
           <div className="modal-foot"><button type="button" className="btn-ghost" onClick={() => setBranchEditing(null)}>Cancelar</button><button disabled={saving}>{saving ? "Guardando…" : "Guardar"}</button></div>
         </form>

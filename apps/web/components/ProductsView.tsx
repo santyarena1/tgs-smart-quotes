@@ -60,6 +60,8 @@ function normalizeSearch(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
+const PAGE_ROWS = 150;
+
 export function ProductsView() {
   const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -477,6 +479,11 @@ export function ProductsView() {
     [items, debouncedFilter, showInactive],
   );
 
+  // Con miles de productos, dibujar todas las filas traba la pantalla: se muestran de a 150.
+  const [shown, setShown] = useState(PAGE_ROWS);
+  useEffect(() => setShown(PAGE_ROWS), [debouncedFilter, showInactive]);
+  const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
+
   const activeCount = items.filter((p) => p.active).length;
   const generalCount = items.filter((p) => p.usesGeneralMarkup).length;
 
@@ -566,7 +573,7 @@ export function ProductsView() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
+              {visible.map((p) => (
                 <tr
                   key={p.id}
                   className={`clickable${p.active ? "" : " dim"}${selected.has(p.id) ? " selected" : ""}`}
@@ -617,7 +624,7 @@ export function ProductsView() {
           </table>
         </div>
         <div className="mobile-card-list" aria-label="Productos">
-          {filtered.map((p) => <article key={p.id} className={`mobile-list-card${p.active ? "" : " dim"}`} onClick={() => openEdit(p)}>
+          {visible.map((p) => <article key={p.id} className={`mobile-list-card${p.active ? "" : " dim"}`} onClick={() => openEdit(p)}>
             <div className="mobile-card-head">
               <label className="mobile-card-select" onClick={(event) => event.stopPropagation()}><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} aria-label={`Seleccionar ${p.name}`} /><span>Seleccionar</span></label>
               {p.active ? <Pill tone="ok">Activo</Pill> : <Pill tone="neutral">Inactivo</Pill>}
@@ -627,6 +634,12 @@ export function ProductsView() {
             <div className="mobile-card-actions" onClick={(event) => event.stopPropagation()}><button type="button" onClick={() => openEdit(p)}>Editar</button>{p.active ? <button type="button" className="btn-danger" onClick={() => void deactivate(p.id)}>Eliminar</button> : null}</div>
           </article>)}
         </div>
+        {filtered.length > shown ? (
+          <div className="form-actions" style={{ justifyContent: "center", padding: "12px 0" }}>
+            <span className="muted">Mostrando {shown} de {filtered.length}. Buscá por nombre para encontrar uno más rápido.</span>
+            <button type="button" className="btn-ghost" onClick={() => setShown((value) => value + PAGE_ROWS * 2)}>Mostrar más</button>
+          </div>
+        ) : null}
         </>
       )}
 

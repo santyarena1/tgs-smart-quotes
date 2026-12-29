@@ -359,6 +359,9 @@ model Branch {
   quoteFamilies QuoteFamily[]
   quotePdfs QuotePdf[]
   collections Collection[]
+  /// Modo rápido para los usuarios de este local: sin temas animados ni efectos y sin la versión LITE.
+  /// Pensado para PCs modestas; lo activa un administrador desde Usuarios → Sucursales.
+  fastMode  Boolean    @default(false)
 }
 
 model Session {

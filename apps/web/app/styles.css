@@ -4295,3 +4295,12 @@ tr.quote-row-main > td:first-child { box-shadow: inset 3px 0 0 var(--k, transpar
   .acu-piece-actions { grid-column: 1 / -1; flex-direction: row; }
   .acu-price { grid-template-columns: 1fr; }
 }
+
+/* ————— Modo rápido del local (Branch.fastMode) —————
+   PCs modestas: sin desenfoques (lo más caro de pintar) ni transiciones. Las animaciones de carga siguen. */
+:root[data-fast="on"] *, :root[data-fast="on"] *::before, :root[data-fast="on"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

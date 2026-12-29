@@ -69,7 +69,7 @@ describe('AuthController Block 0',()=>{
     const result=await auth.login({username:'tester',password:'unit-test-password-not-real'},req,res);
     if(prevForce===undefined)delete process.env.COOKIE_SECURE;else process.env.COOKIE_SECURE=prevForce;
 
-    expect(result).toEqual({user:{id:fakeUser.id,username:fakeUser.username,displayName:fakeUser.displayName}});
+    expect(result).toEqual({user:{id:fakeUser.id,username:fakeUser.username,displayName:fakeUser.displayName,fastMode:false}});
     expect(result).not.toHaveProperty('passwordHash');
     expect(db.loginAttempt.create).toHaveBeenCalledWith({data:{username:'tester',ip:'127.0.0.1',success:true}});
     expect(db.session.create).toHaveBeenCalledOnce();
@@ -177,14 +177,27 @@ describe('AuthGuard Block 0',()=>{
     const req:any={headers:{cookie:`${SESSION_COOKIE}=${token}`}};
 
     await expect(guard.canActivate(httpCtx(req))).resolves.toBe(true);
-    expect(req.user).toEqual({id:fakeUser.id,username:fakeUser.username,displayName:fakeUser.displayName});
+    expect(req.user).toEqual({id:fakeUser.id,username:fakeUser.username,displayName:fakeUser.displayName,fastMode:false});
     expect(req.sessionId).toBe('sess-renew');
-    expect(db.session.findUnique).toHaveBeenCalledWith({where:{tokenHash},include:{user:true}});
+    expect(db.session.findUnique).toHaveBeenCalledWith({where:{tokenHash},include:{user:{include:{branch:{select:{fastMode:true}}}}}});
     expect(db.session.update).toHaveBeenCalledWith({
       where:{id:'sess-renew'},
       data:expect.objectContaining({renewedAt:expect.any(Date),expiresAt:expect.any(Date)}),
     });
     const renewed=(db.session.update as any).mock.calls[0][0].data.expiresAt as Date;
     expect(renewed.getTime()).toBeGreaterThan(Date.now()+ttl*0.9);
+  });
+
+  it('marca modo rápido cuando el local del usuario lo tiene prendido',async()=>{
+    const token='unit-test-session-token-fast';
+    (db.session.findUnique as any).mockResolvedValue({
+      id:'sess-fast',
+      tokenHash:createHash('sha256').update(token).digest('hex'),
+      expiresAt:new Date(Date.now()+7*86400000),
+      user:{id:fakeUser.id,username:fakeUser.username,displayName:fakeUser.displayName,active:true,branchId:'branch-lisandro',branch:{fastMode:true}},
+    });
+    const req:any={headers:{cookie:`${SESSION_COOKIE}=${token}`}};
+    await expect(guard.canActivate(httpCtx(req))).resolves.toBe(true);
+    expect(req.user).toMatchObject({branchId:'branch-lisandro',fastMode:true});
   });
 });

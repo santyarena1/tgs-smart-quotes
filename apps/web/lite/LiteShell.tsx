@@ -190,7 +190,21 @@ function LiteBar() {
   );
 }
 
+/** Los locales en modo rápido no usan LITE: si alguien entra a /lite, vuelve a la suite completa. */
+function FastModeExit() {
+  const { user } = useSession();
+  const fast = Boolean(user?.fastMode);
+  useEffect(() => {
+    if (!fast) return;
+    saveUiMode("full");
+    window.location.replace("/dashboard");
+  }, [fast]);
+  return null;
+}
+
 export function LiteShell({ children }: { children: React.ReactNode }) {
+  const { user } = useSession();
+  if (user?.fastMode) return <FastModeExit />;
   return (
     <LiteProvider>
       <div className="lite">

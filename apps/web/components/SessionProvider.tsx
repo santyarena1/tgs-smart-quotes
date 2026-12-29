@@ -1,6 +1,7 @@
 "use client";
 
 import { applySkin, isSkinId, readStoredSkin } from "../lib/skins";
+import { applyFastMode } from "../lib/fast-mode";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { AuthUser } from "../lib/types";
@@ -28,7 +29,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // Mensaje de bienvenida del tema Año Nuevo: SOLO la primera vez que cada usuario ingresa después de agregarlo
   // (queda marcado en este navegador). Para verlo de nuevo en pruebas: abrir la app con ?gracias=1.
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.fastMode) return;
     const key = `tgs.thanks.v1.${user.id}`;
     let force = false;
     try { force = new URLSearchParams(window.location.search).has("gracias"); } catch { /* nada */ }
@@ -53,8 +54,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // El tema visual es por usuario: al iniciar sesión se pide el suyo y se aplica.
+  // Modo rápido del local: tema Original sin efectos, sin aviso de temas ni bienvenida animada.
   useEffect(() => {
     if (!user) return;
+    applyFastMode(Boolean(user.fastMode));
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || user.fastMode) return;
     let cancelled = false;
     void api<{ skin: string; chosen?: boolean }>("/me/ui-skin")
       .then((res) => {

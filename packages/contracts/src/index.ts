@@ -40,6 +40,8 @@ export const branchCreateSchema = z.object({
   name: z.string().trim().min(1).max(150),
   address: optionalTextOverride,
   phones: optionalTextOverride,
+  /** Modo rápido: sin temas animados ni efectos y sin LITE para los usuarios del local. */
+  fastMode: z.boolean().optional(),
 }).strict();
 export const branchUpdateSchema = nonEmptyUpdate(branchCreateSchema.shape);
 export const userCreateSchema = z.object({

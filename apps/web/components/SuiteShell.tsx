@@ -220,10 +220,10 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
           </span>
         </div>
       ) : null}
-      <button type="button" className="side-lite-switch" role="switch" aria-checked="false" title="Cambiar a la versión LITE" aria-label="Cambiar a la versión LITE" onClick={() => { saveUiMode("lite"); router.push("/lite"); }}>
+      {user.fastMode ? null : <button type="button" className="side-lite-switch" role="switch" aria-checked="false" title="Cambiar a la versión LITE" aria-label="Cambiar a la versión LITE" onClick={() => { saveUiMode("lite"); router.push("/lite"); }}>
         <span className="side-lite-track"><span className="side-lite-knob" /></span>
         <span className="side-lite-label">LITE</span>
-      </button>
+      </button>}
       {/* El CRM no entra en la nav personalizable: es otra aplicación, con su propio
           shell sin sidebar, así que se accede desde un botón aparte y destacado. */}
       <Link className="side-crm" href="/crm" onClick={() => setMenuOpen(false)}>
@@ -250,7 +250,7 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
           <div className="side-user-copy"><p>{user.displayName || user.username}</p><small>@{user.username}</small></div>
         </div>
         <ThemeToggle />
-        <FxToggle variant="side" />
+        {user.fastMode ? null : <FxToggle variant="side" />}
         <button type="button" className="btn-ghost btn-sm" onClick={() => void logout()}>Cerrar sesión</button>
       </div>
     </aside>

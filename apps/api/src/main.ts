@@ -5,6 +5,8 @@ import {NestFactory} from '@nestjs/core';
 import {FastifyAdapter, NestFastifyApplication} from '@nestjs/platform-fastify';
 import {DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
 import multipart from '@fastify/multipart';
+import compress from '@fastify/compress';
+import {constants as zlib} from 'node:zlib';
 import {AppModule} from './module.js';
 import {startOutboundWorker} from './whatsapp-outbound.js';
 import {startResponder} from './whatsapp-responder.js';
@@ -18,6 +20,15 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
     rawBody: true,
+  });
+  // Comprime las respuestas JSON (listas de productos, clientes, presupuestos): bajan ~10 veces de tamaño.
+  // Brotli en calidad 4: casi igual de chico que el máximo y mucho más rápido de calcular.
+  // El canal en vivo del CRM escribe directo al socket (reply.raw), así que no pasa por acá.
+  await app.register(compress, {
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: {params: {[zlib.BROTLI_PARAM_QUALITY]: 4}},
+    zlibOptions: {level: 6},
   });
   await app.register(multipart, {
     limits: {fileSize: 2 * 1024 * 1024, files: 1},
