@@ -24,7 +24,6 @@ import {
   errorMessage,
 } from "./shared";
 import {RECOMMENDED_AI_MODELS} from "../lib/ai-models";
-import {ChatbotSettingsSection} from "./ChatbotSettingsSection";
 import {ThemesSection} from "./ThemesSection";
 import {PdfThemePicker} from "./PdfThemePicker";
 import {WhatsappSettingsSection} from "./WhatsappSettingsSection";
@@ -1131,7 +1130,17 @@ export function SettingsView() {
 
       {tab === "temas" ? <ThemesSection /> : null}
 
-      {!loading && tab === "chatbot" ? <ChatbotSettingsSection /> : null}
+      {/* El bot se mudó al CRM: un solo lugar con todo lo suyo (antes se pisaba con Entrenamiento, Seguimientos y Plantillas). */}
+      {!loading && tab === "chatbot" ? (
+        <section className="card card-pad form-grid">
+          <h3 className="panel-title">El bot ahora está en el CRM</h3>
+          <p className="section-note">
+            Todo lo del bot quedó junto en CRM → Bot: cómo habla, qué sabe (con Entrenamiento), cuándo responde,
+            cómo vende y los mensajes guardados (seguimientos, plantillas y respuestas rápidas). No cambió ningún ajuste.
+          </p>
+          <div><a className="btn-ghost" href="/crm/bot">Abrir el bot en el CRM →</a></div>
+        </section>
+      ) : null}
 
       {!loading && tab === "whatsapp" ? <WhatsappSettingsSection /> : null}
 

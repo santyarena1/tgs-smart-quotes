@@ -1,7 +1,14 @@
 "use client";
 
-import { QuickRepliesManager } from "../../../components/crm/QuickRepliesManager";
+import { useEffect } from "react";
 
+/** Esta pantalla ahora vive adentro de Bot. Se conserva la dirección vieja para enlaces guardados. */
 export default function Page() {
-  return <QuickRepliesManager />;
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    params.set("seccion", "messages");
+    params.set("sub", "quick");
+    window.location.replace(`/crm/bot?${params.toString()}`);
+  }, []);
+  return <div className="cx-page"><p className="cx-hint">Abriendo Bot…</p></div>;
 }

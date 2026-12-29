@@ -536,7 +536,7 @@ export function Inbox() {
           { id: "theme-light", label: "Tema claro", run: () => setChoice("light") },
           { id: "theme-dark", label: "Tema oscuro", run: () => setChoice("dark") },
           { id: "theme-system", label: "Tema automático", run: () => setChoice("system") },
-          { id: "quick", label: "Administrar respuestas rápidas", run: () => { window.location.href = "/crm/respuestas"; } },
+          { id: "quick", label: "Administrar respuestas rápidas", run: () => { window.location.href = "/crm/bot?seccion=messages&sub=quick"; } },
         ]}
       />
 

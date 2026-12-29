@@ -369,7 +369,7 @@
 .cx-shell .crm-section-label { font-family: var(--font); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.1em; color: var(--faint); }
 
 /* Casillas: alineadas con su texto y con el rojo de la marca */
-.cx-shell input[type="checkbox"] { width: 16px !important; height: 16px; flex: none; margin: 0; padding: 0; accent-color: var(--red); cursor: pointer; box-shadow: none; }
+.cx-shell input[type="checkbox"]:not(.bot-switch input) { width: 16px !important; height: 16px; flex: none; margin: 0; padding: 0; accent-color: var(--red); cursor: pointer; box-shadow: none; }
 .cx-shell .cx-check, .cx-form label.cx-check { display: flex; align-items: center; gap: 0.55rem; color: var(--ink-2); font-size: 0.88rem; cursor: pointer; }
 
 /* Barras de desplazamiento finas */
@@ -396,3 +396,36 @@
 @media (prefers-reduced-motion: reduce) {
   .cx-shell *, .cx-shell *::before { transition: none !important; }
 }
+
+/* ————— Bot: todo en un solo lugar ————— */
+.cx-bot { gap: 1.1rem; }
+.cx-bot .bot-settings { gap: 1rem; }
+.bot-groups { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bot-groups button {
+  height: 40px; padding: 0 1.1rem; border: 0; border-radius: 999px;
+  background: var(--paper); color: var(--ink-2); box-shadow: var(--sh-1);
+  font-family: var(--font); font-weight: 550; font-size: 0.9rem;
+}
+.bot-groups button:hover:not(:disabled) { background: var(--paper); color: var(--ink); box-shadow: var(--sh-2); }
+.bot-groups button.active, .bot-groups button.active:hover:not(:disabled) { background: var(--ink); color: var(--paper); box-shadow: none; }
+:root[data-theme="dark"] .bot-groups button:not(.active) { box-shadow: 0 0 0 1px var(--line); }
+.bot-group-note { margin: -0.4rem 0 0; }
+.cx-bot .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; border-bottom: 1px solid var(--line); padding-bottom: 0.55rem; }
+.cx-bot .tabs button { height: 32px; padding: 0 0.85rem; border-radius: 999px; background: transparent; color: var(--muted); font-family: var(--font); font-weight: 550; font-size: 0.84rem; border: 0; }
+.cx-bot .tabs button:hover:not(:disabled) { background: var(--cx-field); color: var(--ink); }
+.cx-bot .tabs button.active, .cx-bot .tabs button[aria-selected="true"] { background: var(--cx-field); color: var(--ink); }
+.cx-bot .card { border: 0; border-radius: var(--cx-card-r); box-shadow: var(--sh-1); }
+:root[data-theme="dark"] .cx-bot .card { box-shadow: 0 0 0 1px var(--line); }
+/* Las pantallas que se suman (Entrenamiento, Seguimientos…) ya traen su propio encabezado: sin doble margen. */
+.bot-extra > .cx-page { padding: 0; height: auto; overflow: visible; }
+.bot-extra .cx-page-head h1 { font-size: 1.3rem; letter-spacing: -0.025em; }
+.cx-bot .bot-savebar { position: sticky; bottom: 0; z-index: 5; border-radius: 18px; }
+.cx-bot .bot-switch.big input { width: 46px !important; height: 26px; }
+.cx-bot .bot-switch input:checked { background: var(--ok); }
+/* Botones secundarios del bot (subir, bajar, quitar, restaurar): livianos, el rojo queda para Guardar. */
+.cx-bot button.ghost, .cx-bot .btn-ghost { height: 32px; padding: 0 0.85rem; border: 0; border-radius: 999px; background: var(--cx-field); color: var(--ink-2); font-family: var(--font); font-weight: 550; font-size: 0.82rem; box-shadow: none; }
+.cx-bot button.ghost:hover:not(:disabled), .cx-bot .btn-ghost:hover:not(:disabled) { background: var(--canvas); color: var(--ink); }
+.cx-bot button.ghost.danger { color: var(--red); background: var(--red-soft); }
+.cx-bot button.ghost:disabled { opacity: 0.4; }
+.cx-bot .bot-summary button { border: 0; border-radius: 999px; background: var(--cx-field); color: var(--ink-2); }
+.cx-bot .bot-summary button:hover:not(:disabled) { background: var(--canvas); color: var(--ink); }
