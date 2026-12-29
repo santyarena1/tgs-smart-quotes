@@ -142,11 +142,11 @@ export function WhatsappSettingsSection() {
         <p className="section-note">
           WhatsApp solo permite texto libre mientras el cliente escribió hace menos de 24 horas.
           Pasado ese plazo, únicamente se pueden enviar plantillas aprobadas por Meta: son las que
-          sostienen los recontactos. Se cargan y sincronizan desde el CRM.
+          sostienen los recontactos. Se cargan y sincronizan desde CRM → Bot → Mensajes guardados.
         </p>
       </div>
       <div className="form-actions">
-        <a className="btn-ghost" href="/crm">Ir al CRM →</a>
+        <a className="btn-ghost" href="/crm/bot?seccion=messages&sub=templates">Ir a las plantillas →</a>
       </div>
     </section>
   </div>;

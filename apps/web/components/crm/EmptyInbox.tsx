@@ -74,7 +74,7 @@ export function EmptyInbox() {
         ))}
         <div className="crm-empty-actions">
           <a className="crm-send" href="/configuracion">Abrir configuración</a>
-          <a className="btn-ghost btn-sm" href="/crm/plantillas">Ir a Plantillas</a>
+          <a className="btn-ghost btn-sm" href="/crm/bot?seccion=messages&sub=templates">Ir a Plantillas</a>
         </div>
       </div>
 

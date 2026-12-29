@@ -105,7 +105,7 @@ export function MessageInspect({
     }
   }
 
-  const probar = customer ? `/crm/entrenamiento?probar=${encodeURIComponent(customer.slice(0, 300))}` : "/crm/entrenamiento";
+  const probar = customer ? `/crm/bot?seccion=knowledge&sub=training&probar=${encodeURIComponent(customer.slice(0, 300))}` : "/crm/bot?seccion=knowledge&sub=training";
 
   return (
     <div className="cx-why-backdrop" onClick={onClose}>

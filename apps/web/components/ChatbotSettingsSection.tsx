@@ -1,6 +1,6 @@
 "use client";
 
-import {FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useState} from "react";
+import {FormEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState} from "react";
 import {api, listWhatsappTemplates, type WhatsappTemplate} from "../lib/api";
 import { INTENT_LABEL, temperatureBadge } from "../lib/crm";
 import type {ChatbotAdCampaign, ChatbotResponseEntry, ChatbotSettings, Quote} from "../lib/types";
@@ -19,7 +19,31 @@ const pesosFromCents=(cents:string|null)=>{
   return (BigInt(cents)/100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".");
 };
 type AiModelOption={id:string;created:number;ownedBy:string};
-type TabId="try"|"voice"|"rules"|"ads"|"requests"|"bubbles"|"knowledge"|"hours"|"handoff"|"advanced";
+type SettingsTabId="try"|"voice"|"writing"|"rules"|"script"|"ads"|"requests"|"alerts"|"bubbles"|"knowledge"|"hours"|"handoff"|"advanced";
+/** Subpestaña: una del bot (se guarda con "Guardar") o una pantalla propia que trae la página (Entrenamiento, Seguimientos…). */
+type TabId=SettingsTabId|`extra:${string}`;
+
+/**
+ * Grupos del bot. Antes eran diez pestañas al mismo nivel más cuatro páginas sueltas del CRM;
+ * ahora cada cosa vive en el grupo que responde a una sola pregunta (cómo habla, qué sabe…).
+ */
+export type BotGroupId="try"|"voice"|"knowledge"|"when"|"sales"|"messages"|"advanced";
+export type BotExtraTab={id:string;label:string;render:()=>ReactNode};
+const GROUPS:Array<{id:BotGroupId;label:string;note:string;tabs:Array<{id:SettingsTabId;label:string}>}>=[
+  {id:"try",label:"Probar",note:"Escribí como un cliente y mirá qué respondería, sin mandar nada por WhatsApp.",tabs:[{id:"try",label:"Probar el bot"}]},
+  {id:"voice",label:"Cómo habla",note:"Tono, estilo y forma de mandar los mensajes.",tabs:[
+    {id:"voice",label:"Personalidad y estilo"},{id:"writing",label:"Cómo escribe y ejemplos"},{id:"bubbles",label:"Mensajes y burbujas"},
+  ]},
+  {id:"knowledge",label:"Qué sabe",note:"La información del negocio y lo que le vas enseñando.",tabs:[{id:"knowledge",label:"Respuestas del negocio"}]},
+  {id:"when",label:"Cuándo responde",note:"Horario, cuándo deja el chat a una persona y a quién avisa.",tabs:[
+    {id:"hours",label:"Horario"},{id:"handoff",label:"Derivar a una persona"},{id:"alerts",label:"Aviso al equipo"},
+  ]},
+  {id:"sales",label:"Ventas",note:"Cómo lleva la venta: reglas, guion por etapa, presupuestos y anuncios.",tabs:[
+    {id:"rules",label:"Reglas de venta"},{id:"script",label:"Guion por etapa"},{id:"requests",label:"Presupuestos"},{id:"ads",label:"Anuncios"},
+  ]},
+  {id:"messages",label:"Mensajes guardados",note:"Seguimientos automáticos, plantillas de WhatsApp y respuestas rápidas del equipo.",tabs:[]},
+  {id:"advanced",label:"Avanzado",note:"Ajustes técnicos. Los valores actuales sirven para el uso normal.",tabs:[{id:"advanced",label:"Avanzado"}]},
+];
 type Mode=ChatbotSettings["defaultMode"];
 type DayKey=keyof ChatbotSettings["businessHours"]["schedule"];
 const modelEfficiencyHint=(id:string)=>/(nano|mini|small|flash)/i.test(id)?"económico/eficiente":null;
@@ -472,7 +496,7 @@ const WRITING_FILTERS:Array<[keyof ChatbotSettings["writingFilters"],string,stri
 type RuleDefaults=Pick<ChatbotSettings,"salesRules"|"stagePlaybook"|"writingFilters"|"requestKeywords">;
 
 /** Reglas de estilo y de venta, guion por etapa y filtros de escritura: todo lo que antes estaba fijo en el código. */
-function SalesRulesTab({settings,set}:{settings:ChatbotSettings;set:(values:Partial<ChatbotSettings>)=>void}) {
+function SalesRulesTab({settings,set,part}:{settings:ChatbotSettings;set:(values:Partial<ChatbotSettings>)=>void;part:"writing"|"rules"|"script"}) {
   const [defaults,setDefaults]=useState<RuleDefaults|null>(null);
   const [fresh,setFresh]=useState("");
   useEffect(()=>{api<RuleDefaults>("/chatbot/settings/rule-defaults").then(setDefaults).catch(()=>undefined)},[]);
@@ -485,6 +509,7 @@ function SalesRulesTab({settings,set}:{settings:ChatbotSettings;set:(values:Part
     set({salesRules:next});
   };
   return <>
+    {part==="writing"?<>
     <Section title="Cómo escribe" note="Se aplica en código a cada mensaje del bot antes de salir, así que siempre se cumple. Los mensajes de los vendedores no se tocan.">
       <div className="grid-2">
         {WRITING_FILTERS.map(([key,label,hint])=><label key={key} className="bot-filter">
@@ -501,7 +526,9 @@ function SalesRulesTab({settings,set}:{settings:ChatbotSettings;set:(values:Part
     <Section title="Palabras prohibidas" note="El bot nunca las usa. Si se le escapa una como apodo ('Dale querido!'), se saca sola antes de enviar.">
       <ListEditor label="Una por línea" values={settings.bannedWords??[]} onChange={bannedWords=>set({bannedWords})} placeholder={["querido","papa","posta"].join("\n")}/>
     </Section>
+    </>:null}
 
+    {part==="rules"?
     <Section
       title={`Reglas de estilo y de venta (${rules.length})`}
       note="Lo que el bot cumple en cada respuesta, incluido no dar vueltas y pedir el presupuesto cuando el cliente lo pide. Escribilas como se las dirías a un vendedor nuevo. Las indicaciones de Entrenamiento se suman y tienen prioridad."
@@ -521,8 +548,9 @@ function SalesRulesTab({settings,set}:{settings:ChatbotSettings;set:(values:Part
         <textarea rows={2} value={fresh} onChange={event=>setFresh(event.target.value)}/>
       </Field>
       <div><button type="button" disabled={!fresh.trim()} onClick={()=>{set({salesRules:[...rules,fresh.trim()]});setFresh("")}}>+ Agregar regla</button></div>
-    </Section>
+    </Section>:null}
 
+    {part==="script"?
     <Section
       title="Guion por etapa de la venta"
       note="Qué hace el bot según en qué parte de la venta está el cliente (la etapa se ve en el Embudo del CRM). Siempre intenta llevarlo a la etapa siguiente."
@@ -531,14 +559,14 @@ function SalesRulesTab({settings,set}:{settings:ChatbotSettings;set:(values:Part
       {STAGE_LABELS.map(([stage,label])=><Field key={stage} label={label}>
         <textarea rows={2} value={settings.stagePlaybook[stage]??""} onChange={event=>set({stagePlaybook:{...settings.stagePlaybook,[stage]:event.target.value}})}/>
       </Field>)}
-    </Section>
+    </Section>:null}
 
     <p className="section-note">Quedan fijas en el sistema solo las reglas técnicas (el formato en que la IA devuelve los datos, la ficha del cliente y la temperatura), porque si se cambian el bot deja de funcionar. Los cambios se aplican al guardar.</p>
   </>;
 }
 
 /** Cuando el bot no tiene qué ofrecer, pide el presupuesto al equipo; cuando está listo, lo manda solo. */
-function RequestsTab({settings,set}:{settings:ChatbotSettings;set:(values:Partial<ChatbotSettings>)=>void}) {
+function RequestsTab({settings,set,part}:{settings:ChatbotSettings;set:(values:Partial<ChatbotSettings>)=>void;part:"quotes"|"alerts"}) {
   const [templates,setTemplates]=useState<WhatsappTemplate[]>([]);
   const [defaults,setDefaults]=useState<RuleDefaults|null>(null);
   useEffect(()=>{
@@ -548,7 +576,7 @@ function RequestsTab({settings,set}:{settings:ChatbotSettings;set:(values:Partia
   const alerts=settings.teamAlerts;
   const patch=(values:Partial<ChatbotSettings["teamAlerts"]>)=>set({teamAlerts:{...alerts,...values}});
   return <>
-    <Section title="Presupuestos que pide el bot" note="Si el cliente busca algo que no está en el catálogo ni en las PCs publicadas, el bot no sigue preguntando: con el uso y el presupuesto le promete opciones a medida y crea una solicitud en Solicitudes. El plazo que promete se edita en Reglas de venta.">
+    {part==="quotes"?<Section title="Presupuestos que pide el bot" note="Si el cliente busca algo que no está en el catálogo ni en las PCs publicadas, el bot no sigue preguntando: con el uso y el presupuesto le promete opciones a medida y crea una solicitud en Solicitudes. El plazo que promete se edita en Ventas → Reglas de venta.">
       <label className="bot-filter">
         <input type="checkbox" checked={alerts.autoSendQuote} onChange={event=>patch({autoSendQuote:event.target.checked})}/>
         <span><strong>Mandar el presupuesto solo apenas está listo</strong><small>Cuando el vendedor guarda el presupuesto de la solicitud, el bot se lo manda al cliente con el PDF y un mensaje cálido. Si el chat lo tomó un vendedor, está en sugerencias o pasaron 24 h, avisa en la campana para mandarlo a mano.</small></span>
@@ -564,8 +592,8 @@ function RequestsTab({settings,set}:{settings:ChatbotSettings;set:(values:Partia
         placeholder={"mandame el presupuesto\nsumamelo al presupuesto\npresupuesto completo"}
       />
       {defaults?.requestKeywords?.length?<button type="button" className="ghost" onClick={()=>set({requestKeywords:defaults.requestKeywords})}>Restaurar las frases de fábrica</button>:null}
-    </Section>
-    <Section title="Aviso al equipo" note="Cada solicitud nueva aparece en la campana del CRM. Además, el número del bot le escribe por WhatsApp a estos números con el cliente, qué busca, el presupuesto y los links.">
+    </Section>:null}
+    {part==="alerts"?<Section title="Aviso al equipo" note="Cada solicitud nueva aparece en la campana del CRM. Además, el número del bot le escribe por WhatsApp a estos números con el cliente, qué busca, el presupuesto y los links.">
       <label className="bot-filter">
         <input type="checkbox" checked={alerts.enabled} onChange={event=>patch({enabled:event.target.checked})}/>
         <span><strong>Avisar por WhatsApp</strong><small>El bot no les responde como si fueran clientes.</small></span>
@@ -577,7 +605,7 @@ function RequestsTab({settings,set}:{settings:ChatbotSettings;set:(values:Partia
           {templates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}
         </select>
       </Field>
-    </Section>
+    </Section>:null}
   </>;
 }
 
@@ -698,10 +726,33 @@ function AdsTab({settings,set,onError}:{settings:ChatbotSettings;set:(values:Par
   </Section>;
 }
 
-export function ChatbotSettingsSection() {
+export function ChatbotSettingsSection({extras={},initialGroup,initialTab,onNavigate}:{
+  /** Pantallas propias que se suman a un grupo (Entrenamiento en Qué sabe, Seguimientos en Mensajes guardados…). */
+  extras?:Partial<Record<BotGroupId,BotExtraTab[]>>;
+  initialGroup?:string|null;
+  initialTab?:string|null;
+  /** Avisa el grupo y la subpestaña elegidos, para dejarlos en la dirección. */
+  onNavigate?:(group:BotGroupId,tab:string)=>void;
+}={}) {
+  const groups=useMemo(()=>GROUPS.map(group=>({
+    ...group,
+    tabs:[...group.tabs.map(tab=>({id:tab.id as TabId,label:tab.label})),...(extras[group.id]??[]).map(extra=>({id:`extra:${extra.id}` as TabId,label:extra.label}))],
+  })).filter(group=>group.tabs.length>0),[extras]);
+  const findGroup=(tab:TabId)=>groups.find(group=>group.tabs.some(item=>item.id===tab))??groups[0]!;
+  const [activeTab,setActiveTabState]=useState<TabId>(()=>{
+    const wanted=initialTab?groups.flatMap(group=>group.tabs).find(item=>item.id===initialTab||item.id===`extra:${initialTab}`)?.id:undefined;
+    if(wanted)return wanted;
+    const group=groups.find(item=>item.id===initialGroup);
+    return group?.tabs[0]?.id??"try";
+  });
+  const activeGroup=findGroup(activeTab);
+  const setActiveTab=(tab:TabId)=>{
+    setActiveTabState(tab);
+    onNavigate?.(findGroup(tab).id,tab.replace(/^extra:/,""));
+  };
+  const formRef=useRef<HTMLFormElement>(null);
   const [settings,setSettings]=useState<ChatbotSettings|null>(null);
   const [saved,setSaved]=useState<string>("");
-  const [activeTab,setActiveTab]=useState<TabId>("try");
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState<string|null>(null);
@@ -764,18 +815,6 @@ export function ChatbotSettingsSection() {
         :{tone:"off",text:"Encendido, pero el modo general está en Apagado."};
   const adsCount=(settings.ads??[]).filter(ad=>ad.enabled).length;
 
-  const tabs:Array<{id:TabId;label:string}>=[
-    {id:"try",label:"Probar"},
-    {id:"voice",label:"Cómo habla"},
-    {id:"rules",label:"Reglas de venta"},
-    {id:"ads",label:`Anuncios${adsCount?` (${adsCount})`:""}`},
-    {id:"requests",label:"Presupuestos y avisos"},
-    {id:"bubbles",label:"Mensajes y burbujas"},
-    {id:"knowledge",label:`Qué sabe (${activeRules})`},
-    {id:"hours",label:"Horario"},
-    {id:"handoff",label:"Derivar a una persona"},
-    {id:"advanced",label:"Avanzado"},
-  ];
   const filteredRules=settings.responses
     .map((response,index)=>({response,index}))
     .filter(({response})=>{
@@ -783,7 +822,9 @@ export function ChatbotSettingsSection() {
       return !q||[response.answer,response.context,...response.activators].some(value=>value.toLowerCase().includes(q));
     });
 
-  return <form className="form-grid bot-settings" onSubmit={save}>
+  const extraTab=activeTab.startsWith("extra:")?(extras[activeGroup.id]??[]).find(extra=>`extra:${extra.id}`===activeTab):undefined;
+
+  return <div className="form-grid bot-settings">
     {error?<Alert>{error}</Alert>:null}
     {notice&&!dirty?<Alert tone="ok">{notice}</Alert>:null}
 
@@ -812,13 +853,24 @@ export function ChatbotSettingsSection() {
       <p className="section-note">Cada chat puede tener su propio modo desde la bandeja (panel derecho → Bot).</p>
     </section>
 
-    <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab}/>
+    <nav className="bot-groups" aria-label="Secciones del bot">
+      {groups.map(group=><button key={group.id} type="button" className={group.id===activeGroup.id?"active":""} aria-current={group.id===activeGroup.id?"page":undefined} onClick={()=>setActiveTab(group.tabs[0]!.id)}>{group.label}</button>)}
+    </nav>
+    <p className="section-note bot-group-note">{activeGroup.note}</p>
+    {activeGroup.tabs.length>1?<Tabs tabs={activeGroup.tabs} active={activeTab} onChange={setActiveTab}/>:null}
+
+    {extraTab?<div className="bot-extra">{extraTab.render()}</div>:null}
+
+    {extraTab?null:<form ref={formRef} className="form-grid" onSubmit={save}>
 
     {activeTab==="try"?<Simulator settings={settings} dirty={dirty}/>:null}
 
-    {activeTab==="rules"?<SalesRulesTab settings={settings} set={set}/>:null}
+    {activeTab==="writing"?<SalesRulesTab settings={settings} set={set} part="writing"/>:null}
+    {activeTab==="rules"?<SalesRulesTab settings={settings} set={set} part="rules"/>:null}
+    {activeTab==="script"?<SalesRulesTab settings={settings} set={set} part="script"/>:null}
     {activeTab==="ads"?<AdsTab settings={settings} set={set} onError={setError}/>:null}
-    {activeTab==="requests"?<RequestsTab settings={settings} set={set}/>:null}
+    {activeTab==="requests"?<RequestsTab settings={settings} set={set} part="quotes"/>:null}
+    {activeTab==="alerts"?<RequestsTab settings={settings} set={set} part="alerts"/>:null}
 
     {activeTab==="voice"?<>
       <Section title="Personalidad" note="Quién es el bot y cómo trata a los clientes. Es la instrucción más importante: cuanto más concreta, mejor.">
@@ -893,7 +945,7 @@ export function ChatbotSettingsSection() {
 
     {activeTab==="knowledge"?<Section
       title="Qué sabe el bot"
-      note="Información autorizada del negocio. Cada respuesta tiene su propia exigencia: 90 % o más es estricto (casi la misma frase); más abajo reconoce formas parecidas. El estilo y el criterio de venta se editan en Reglas de venta: no hay otro juego de reglas oculto."
+      note="Información autorizada del negocio. Cada respuesta tiene su propia exigencia: 90 % o más es estricto (casi la misma frase); más abajo reconoce formas parecidas. El tono se edita en Cómo habla y el criterio de venta en Ventas: no hay otro juego de reglas oculto."
       aside={<button type="button" onClick={()=>{setRuleFilter("");set({responses:[...settings.responses,{
         id:uid(),enabled:true,activators:[],similarityThreshold:85,answer:"",context:"",attachments:emptyAttachments(),
       }]})}}>+ Agregar respuesta</button>}
@@ -1011,12 +1063,14 @@ export function ChatbotSettingsSection() {
       </details>
     </Section>:null}
 
+    </form>}
+
     <div className={`bot-savebar${dirty?" dirty":""}`}>
-      <span>{dirty?"Tenés cambios sin guardar":"Todo guardado"}</span>
+      <span>{dirty?"Tenés cambios sin guardar del bot":"Todo guardado"}</span>
       <div className="form-actions">
         {dirty?<button type="button" className="btn-ghost" disabled={saving} onClick={()=>{setSettings(JSON.parse(saved) as ChatbotSettings);setNotice(null)}}>Descartar cambios</button>:null}
-        <button type="submit" disabled={saving||!dirty}>{saving?"Guardando…":"Guardar"}</button>
+        <button type="button" disabled={saving||!dirty} onClick={()=>{if(formRef.current)formRef.current.requestSubmit();else void save()}}>{saving?"Guardando…":"Guardar"}</button>
       </div>
     </div>
-  </form>;
+  </div>;
 }

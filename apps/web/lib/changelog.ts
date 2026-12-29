@@ -8,6 +8,17 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.31.0",
+    date: "2026-12-29",
+    title: "CRM rediseñado y el bot en un solo lugar",
+    items: [
+      "CRM con diseño nuevo: paneles como tarjetas, botones redondeados, letra más legible, iconos en la barra lateral y modo claro y oscuro",
+      "Todo lo del bot quedó en CRM → Bot, ordenado en grupos: Probar, Cómo habla, Qué sabe (con Entrenamiento), Cuándo responde, Ventas, Mensajes guardados (seguimientos, plantillas y respuestas rápidas) y Avanzado",
+      "Configuración → Chatbot ahora lleva al CRM. Ningún ajuste cambió y las direcciones viejas (Entrenamiento, Seguimientos, Plantillas, Respuestas) siguen funcionando",
+      "Si dejás cambios del bot sin guardar y pasás por otra pantalla del bot, no se pierden",
+    ],
+  },
+  {
     version: "0.30.0",
     date: "2026-12-28",
     title: "Formal a Consumidor Final, WiFi automático y pregunta de PC armada",

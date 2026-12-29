@@ -94,7 +94,7 @@ export function ChatSide({
         <section className="cx-side-block">
           <h4>Entrenador</h4>
           <p className="cx-hint">Este número entrena al bot: lo que escribe acá no se atiende como cliente. Lo que enseña queda para aprobar en Entrenamiento.</p>
-          <a className="cx-link" href="/crm/entrenamiento">Ir a Entrenamiento →</a>
+          <a className="cx-link" href="/crm/bot?seccion=knowledge&sub=training">Ir a Entrenamiento →</a>
         </section>
       ) : (
         <LeadPanel conversation={conversation} onChanged={onLeadChanged} />
@@ -180,7 +180,7 @@ export function ChatSide({
           Responde siempre (ignora el horario)
         </label>
         {conversation.escalationReason ? <p className="cx-hint">Derivado: {conversation.escalationReason}</p> : null}
-        <a className="cx-link" href="/configuracion?tab=chatbot">Configurar el bot →</a>
+        <a className="cx-link" href="/crm/bot">Configurar el bot →</a>
       </section>
 
       {canDelete ? (
