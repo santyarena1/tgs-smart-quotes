@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Anton, Barlow, Bebas_Neue, Berkshire_Swash, Cinzel, Creepster, Inter, Lexend, Orbitron, Quicksand, Pirata_One, Rajdhani, Space_Grotesk } from "next/font/google";
+import { Anton, Barlow, Bebas_Neue, Berkshire_Swash, Cinzel, Creepster, Geist, Inter, Lexend, Orbitron, Quicksand, Pirata_One, Rajdhani, Space_Grotesk } from "next/font/google";
 import "./styles.css";
 import "./skins/base.css";
 import "./skins/features.css";
@@ -32,6 +32,8 @@ const creepster = Creepster({ subsets: ["latin"], weight: "400", variable: "--fo
 const quicksand = Quicksand({ subsets: ["latin"], variable: "--font-quicksand", display: "swap", preload: false });
 const cinzel = Cinzel({ subsets: ["latin"], variable: "--font-cinzel", display: "swap", preload: false });
 const swash = Berkshire_Swash({ subsets: ["latin"], weight: "400", variable: "--font-swash", display: "swap", preload: false });
+/** Tipografía del CRM (rediseño): limpia, de lectura cómoda en listas largas. */
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap", preload: false });
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space", display: "swap", preload: false });
 
 /** Lee el tema guardado (claro por defecto) y lo fija en <html> antes del primer render. */
@@ -44,7 +46,7 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning className={`${cinzel.variable} ${lexend.variable} ${anton.variable} ${orbitron.variable} ${rajdhani.variable} ${inter.variable} ${spaceGrotesk.variable} ${bebas.variable} ${barlow.variable} ${creepster.variable} ${pirata.variable} ${quicksand.variable} ${swash.variable}`}>
+    <html lang="es" suppressHydrationWarning className={`${cinzel.variable} ${lexend.variable} ${anton.variable} ${orbitron.variable} ${rajdhani.variable} ${inter.variable} ${spaceGrotesk.variable} ${bebas.variable} ${barlow.variable} ${creepster.variable} ${pirata.variable} ${quicksand.variable} ${swash.variable} ${geist.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
