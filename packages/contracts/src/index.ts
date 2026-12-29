@@ -1282,6 +1282,65 @@ const quoteBaseShape = {
   items: z.array(quoteItemCreateSchema).min(1),
 };
 export const quoteCreateSchema = z.object(quoteBaseShape).strict();
+
+/**
+ * Importar presupuestos desde un archivo (JSON). Cada presupuesto se crea igual que con "Crear": misma numeración,
+ * totales y auditoría. Cada ítem lleva su costo (con IVA, en centavos) y su ganancia en bps, o un precio de venta fijo.
+ */
+export const QUOTE_IMPORT_FORMAT = 'tgs-smart-quotes/presupuestos@1';
+export const quoteImportItemSchema = z
+  .object({
+    name: text,
+    quantity: z.number().int().positive(),
+    costCents: moneyCentsSchema,
+    markupBps: z.number().int().min(-10000).optional(),
+    salePriceCents: moneyCentsSchema.optional(),
+    ivaBps: z.number().int().min(0).max(10000).nullable().optional(),
+    observation: z.string().trim().max(1000).nullable().optional(),
+  })
+  .strict()
+  .refine((item) => item.markupBps !== undefined || item.salePriceCents !== undefined, {
+    message: 'Cada ítem necesita su ganancia (markupBps) o su precio de venta (salePriceCents)',
+  });
+export const quoteImportSchema = z
+  .object({
+    format: z.literal(QUOTE_IMPORT_FORMAT),
+    quotes: z
+      .array(
+        z
+          .object({
+            internalName: text,
+            isBuiltPc: z.boolean().optional().default(false),
+            publicObservation: z.string().trim().max(4000).nullable().optional(),
+            items: z.array(quoteImportItemSchema).min(1).max(80),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(50),
+  })
+  .strict();
+export type QuoteImportInput = z.infer<typeof quoteImportSchema>;
+
+/** Convierte un archivo de importación en la entrada de "Crear presupuesto", uno por presupuesto. */
+export function quoteImportToCreateInputs(file: QuoteImportInput): Array<z.input<typeof quoteCreateSchema>> {
+  return file.quotes.map((quote) => ({
+    internalName: quote.internalName,
+    isBuiltPc: quote.isBuiltPc,
+    publicObservation: quote.publicObservation ?? null,
+    items: quote.items.map((item, position) => ({
+      name: item.name,
+      quantity: item.quantity,
+      costCents: item.costCents,
+      // Con precio fijo, la ganancia la recalcula el servidor a partir del precio.
+      markupBps: item.markupBps ?? 0,
+      ...(item.salePriceCents !== undefined ? { salePriceCents: item.salePriceCents } : {}),
+      ...(item.ivaBps !== undefined ? { ivaBps: item.ivaBps } : {}),
+      observation: item.observation ?? null,
+      position,
+    })),
+  }));
+}
 export const quoteUpdateSchema = z
   .object({
     reason: z.string().trim().max(1000).nullable().optional(),

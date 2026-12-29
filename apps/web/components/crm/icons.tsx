@@ -126,3 +126,40 @@ export const IconInfo = (props: IconProps) => (
 export const IconPaperclip = (props: IconProps) => (
   <Svg {...props}><path d="M20 11l-8.5 8.5a4.5 4.5 0 01-6.4-6.4l9-9a3 3 0 014.3 4.3l-9 9a1.5 1.5 0 01-2.2-2.1l8-8" /></Svg>
 );
+
+/* ————— Barra de secciones del CRM ————— */
+export const IconInbox = (props: IconProps) => (
+  <Svg {...props}><path d="M4 13l2.5-7.5A2 2 0 0 1 8.4 4h7.2a2 2 0 0 1 1.9 1.5L20 13" /><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5h-4.5l-1.5 2.5h-4L8.5 13z" /></Svg>
+);
+
+export const IconFunnel = (props: IconProps) => (
+  <Svg {...props}><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" /></Svg>
+);
+
+export const IconChart = (props: IconProps) => (
+  <Svg {...props}><path d="M4 20h16" /><path d="M7 16v-5M12 16V7M17 16v-8" /></Svg>
+);
+
+export const IconCap = (props: IconProps) => (
+  <Svg {...props}><path d="M2.5 9.5L12 5l9.5 4.5L12 14z" /><path d="M6.5 11.5V16c1.5 1.5 3.5 2.3 5.5 2.3s4-.8 5.5-2.3v-4.5" /><path d="M21.5 9.5v5" /></Svg>
+);
+
+export const IconAlarm = (props: IconProps) => (
+  <Svg {...props}><circle cx="12" cy="13" r="7" /><path d="M12 9.5V13l2.5 1.5M5 4L2.5 6.5M19 4l2.5 2.5" /></Svg>
+);
+
+export const IconBolt = (props: IconProps) => (
+  <Svg {...props}><path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z" /></Svg>
+);
+
+export const IconTemplates = (props: IconProps) => (
+  <Svg {...props}><rect x="4" y="3.5" width="16" height="17" rx="2.5" /><path d="M8 8.5h8M8 12h8M8 15.5h5" /></Svg>
+);
+
+export const IconBot = (props: IconProps) => (
+  <Svg {...props}><rect x="4.5" y="8" width="15" height="11" rx="3" /><path d="M12 8V4.5M9.5 13h.01M14.5 13h.01M2.5 12.5v3M21.5 12.5v3" /></Svg>
+);
+
+export const IconArrowLeft = (props: IconProps) => (
+  <Svg {...props}><path d="M19 12H5M11 6l-6 6 6 6" /></Svg>
+);
