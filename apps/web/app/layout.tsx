@@ -30,7 +30,7 @@ const barlow = Barlow({ subsets: ["latin"], weight: ["400", "500", "600", "700"]
 const pirata = Pirata_One({ subsets: ["latin"], weight: "400", variable: "--font-pirata", display: "swap", preload: false });
 const creepster = Creepster({ subsets: ["latin"], weight: "400", variable: "--font-creepster", display: "swap", preload: false });
 const quicksand = Quicksand({ subsets: ["latin"], variable: "--font-quicksand", display: "swap", preload: false });
-const cinzel = Cinzel({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-cinzel", display: "swap", preload: false });
+const cinzel = Cinzel({ subsets: ["latin"], variable: "--font-cinzel", display: "swap", preload: false });
 const swash = Berkshire_Swash({ subsets: ["latin"], weight: "400", variable: "--font-swash", display: "swap", preload: false });
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space", display: "swap", preload: false });
 
