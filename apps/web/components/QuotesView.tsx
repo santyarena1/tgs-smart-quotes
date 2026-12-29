@@ -523,8 +523,13 @@ export function QuotesView({
   /** Nota de placa WiFi: el PDF ofrece la placa en un bloque naranja (no suma al total), salvo que la PC ya traiga WiFi. */
   const [wifiNote, setWifiNote] = useState(true);
   useEffect(() => {
-    if (!drawerOpen) setWifiNote(true);
+    if (!drawerOpen) setWifiNote(false);
   }, [drawerOpen]);
+  // La nota solo corresponde a una PC armada sin WiFi: arranca apagada si no es PC armada y se apaga sola si algún ítem ya trae WiFi.
+  const itemsHaveWifi = hasWifi(filledItems(items));
+  useEffect(() => {
+    if (itemsHaveWifi) setWifiNote(false);
+  }, [itemsHaveWifi]);
   const selBase = useSourceSelection(nodoProviders, setNodoProvidersEnabled);
   // Presupuesto Web: busca en el catálogo de AcuStock (costo real y venta web) y en la tienda web.
   const sel = webMode ? { ...selBase, own: false, acustock: true, web: true, activeIds: [] as typeof selBase.activeIds } : selBase;
@@ -1077,6 +1082,7 @@ export function QuotesView({
     }
 
     setIsBuiltPc(next);
+    setWifiNote(next);
     setPickingLineId(null);
     setReplaceItemKey(null);
     setPickerOpen(false);
@@ -1160,7 +1166,7 @@ export function QuotesView({
     setDraftRecovered(Boolean(recovered));
     setSelectedId(null);
     setDetail(null);
-    setWifiNote(true);
+    setWifiNote(form.isBuiltPc);
     setInternalName(form.internalName);
     setCustomerId(form.customerId);
     setRequestId(form.requestId);
@@ -1210,7 +1216,7 @@ export function QuotesView({
     setDraftRecovered(Boolean(recovered));
     setSelectedId(null);
     setDetail(null);
-    setWifiNote(true);
+    setWifiNote(form.isBuiltPc);
     setInternalName(form.internalName);
     setCustomerId(form.customerId);
     setRequestId(form.requestId);
@@ -2032,6 +2038,16 @@ export function QuotesView({
       return;
     }
     setFormalCompanyOpen(true);
+  }
+
+  /** Empresa ya cargada que se llama "Consumidor Final": sirve para un formal cuando no hay datos del cliente. */
+  const consumidorFinal = customers.find((c) => c.kind === "EMPRESA" && /^\s*consumidor\s+final\s*$/i.test(c.name));
+
+  function useConsumidorFinal(company: Customer) {
+    setFormalCompanyOpen(false);
+    setCustomerId(company.id);
+    if (detail) void saveDraft(null, { kind: "FORMAL", customerId: company.id, customerName: company.name });
+    else void createQuote(null, { kind: "FORMAL", customerId: company.id, customerName: company.name });
   }
 
   function onFormalCompanySaved(company: Customer) {
@@ -2871,6 +2887,11 @@ export function QuotesView({
         title="Empresa para el presupuesto formal"
         intro="El presupuesto formal va a nombre de una empresa. Cargá sus datos y se genera al instante; si ya la tenés cargada, cerrá esto y elegila en Cliente."
         submitLabel="Crear empresa y generar presupuesto"
+        extra={consumidorFinal ? (
+          <button type="button" className="btn" onClick={() => useConsumidorFinal(consumidorFinal)}>
+            Usar “{consumidorFinal.name}” (sin cargar datos)
+          </button>
+        ) : undefined}
         onClose={() => setFormalCompanyOpen(false)}
         onSaved={onFormalCompanySaved}
       />

@@ -42,7 +42,7 @@ const fromCustomer = (c: Customer): Draft => ({
  * Alta y edición de clientes. Se elige si es consumidor final o empresa; la empresa lleva razón social, CUIT,
  * condición frente al IVA, domicilio y datos de contacto.
  */
-export function CustomerEditorModal({ open, onClose, customer, initialKind = "PERSONA", lockKind = false, title, intro, submitLabel, onSaved }: {
+export function CustomerEditorModal({ open, onClose, customer, initialKind = "PERSONA", lockKind = false, title, intro, submitLabel, extra, onSaved }: {
   open: boolean;
   onClose: () => void;
   /** Si viene, se edita ese cliente; si no, se crea uno nuevo. */
@@ -52,6 +52,8 @@ export function CustomerEditorModal({ open, onClose, customer, initialKind = "PE
   lockKind?: boolean;
   title?: string;
   intro?: string;
+  /** Acción alternativa bajo la introducción (p. ej. usar una empresa ya cargada). */
+  extra?: React.ReactNode;
   submitLabel?: string;
   onSaved: (customer: Customer) => void;
 }) {
@@ -135,6 +137,7 @@ export function CustomerEditorModal({ open, onClose, customer, initialKind = "PE
     >
       <form id="customer-editor-form" className="form-grid" onSubmit={save}>
         {intro ? <p className="muted" style={{ margin: 0 }}>{intro}</p> : null}
+        {extra}
         {error ? <Alert>{error}</Alert> : null}
 
         {lockKind ? null : (
