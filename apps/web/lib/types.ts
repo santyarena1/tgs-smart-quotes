@@ -4,6 +4,8 @@ export type AuthUser = {
   displayName: string | null;
   role: "ADMIN" | "VENDEDOR";
   branchId: string | null;
+  /** El local del usuario está en modo rápido: sin temas animados ni efectos y sin LITE. */
+  fastMode?: boolean;
 };
 
 export type Product = {

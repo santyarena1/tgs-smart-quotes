@@ -16,6 +16,8 @@ import {
   initials,
 } from "./shared";
 
+const PAGE_CARDS = 120;
+
 export function CustomersView() {
   const [items, setItems] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +78,9 @@ export function CustomersView() {
   }, [filter, items]);
 
   const withPhone = items.filter((c) => c.phone).length;
+  // Con miles de clientes, dibujar todas las tarjetas traba la pantalla: se muestran de a 120.
+  const [shown, setShown] = useState(PAGE_CARDS);
+  useEffect(() => setShown(PAGE_CARDS), [filter]);
 
   return (
     <div>
@@ -116,7 +121,7 @@ export function CustomersView() {
         </EmptyState>
       ) : (
         <div className="dir-grid">
-          {filtered.map((c) => (
+          {filtered.slice(0, shown).map((c) => (
             <div
               key={c.id}
               className="dir-card"
@@ -156,6 +161,12 @@ export function CustomersView() {
           ))}
         </div>
       )}
+      {!loading && filtered.length > shown ? (
+        <div className="form-actions" style={{ justifyContent: "center", padding: "12px 0" }}>
+          <span className="muted">Mostrando {shown} de {filtered.length}. Buscá por nombre, teléfono o DNI para encontrar uno más rápido.</span>
+          <button type="button" className="btn-ghost" onClick={() => setShown((value) => value + PAGE_CARDS * 2)}>Mostrar más</button>
+        </div>
+      ) : null}
 
       <CustomerEditorModal
         open={modalOpen}

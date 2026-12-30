@@ -387,6 +387,10 @@ function validateItems(items: ItemDraft[]): string | null {
   return null;
 }
 
+type CatalogData = [Customer[], Product[], QuoteRequest[], Collection[], Combo[], PcLine[], { items: { id: string; name: string }[] }, FinancingPlan[], CompanySettings | null];
+/** Catálogos de la última visita a Presupuestos (vive mientras la pestaña esté abierta). */
+let catalogCache: CatalogData | null = null;
+
 export function QuotesView({
   initialSelectedId = null,
   onInitialSelectedConsumed,
@@ -601,7 +605,10 @@ export function QuotesView({
   const sideSeqRef = useRef(0);
 
   const loadCatalogs = useCallback(async () => {
-    const [custs, prods, reqs, cols, comboRows, lines, branchRows, plans, company] = await Promise.all([
+    // Lo último descargado se muestra al instante (al volver a Presupuestos no se espera de nuevo)
+    // y se refresca en segundo plano con lo nuevo.
+    if (catalogCache) applyCatalogs(catalogCache);
+    const fresh: CatalogData = await Promise.all([
       api<Customer[]>("/customers").catch(() => [] as Customer[]),
       api<Product[]>("/products").catch(() => [] as Product[]),
       api<QuoteRequest[]>("/requests").catch(() => [] as QuoteRequest[]),
@@ -612,6 +619,12 @@ export function QuotesView({
       api<FinancingPlan[]>("/financing").catch(() => [] as FinancingPlan[]),
       api<CompanySettings>("/settings/company").catch(() => null),
     ]);
+    catalogCache = fresh;
+    applyCatalogs(fresh);
+    catalogsReadyRef.current = true;
+  }, []);
+
+  function applyCatalogs([custs, prods, reqs, cols, comboRows, lines, branchRows, plans, company]: CatalogData) {
     setCustomers(custs);
     setProducts(prods.filter((p) => p.active));
     setCombos(comboRows.filter((c) => c.active && c.items.length > 0));
@@ -622,8 +635,7 @@ export function QuotesView({
     setFinPlans(plans.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder));
     setListInterestBps(company?.listInterestBps ?? 0);
     setFinLoaded(true);
-    catalogsReadyRef.current = true;
-  }, []);
+  }
 
   const loadQuotes = useCallback(async () => {
     const familyIds = familyFilterKey ? familyFilterKey.split(",").filter(Boolean) : [];
@@ -652,14 +664,18 @@ export function QuotesView({
   const loadList = useCallback(async () => {
     setLoading(true);
     setError(null);
+    // La lista sale apenas llegan los presupuestos; productos, clientes y demás catálogos (que pueden
+    // ser miles) terminan de bajar en segundo plano y no frenan la pantalla.
+    const catalogs = loadCatalogs().catch(() => undefined);
     try {
-      await Promise.all([loadCatalogs(), loadQuotes()]);
+      await loadQuotes();
     } catch (err) {
       setError(errorMessage(err));
       setList([]);
     } finally {
       setLoading(false);
     }
+    await catalogs;
   }, [loadCatalogs, loadQuotes]);
 
   const refreshQuotes = useCallback(async () => {

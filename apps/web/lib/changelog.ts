@@ -8,6 +8,17 @@ export type ChangelogEntry = {
 /** Historial de novedades de la app. La primera entrada es la versión actual. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.32.0",
+    date: "2026-12-29",
+    title: "Sistema más rápido y modo rápido para LISANDRO",
+    items: [
+      "Modo rápido por sucursal: tema Original sin fondo animado, sin efectos ni desenfoques y sin la versión LITE. Queda prendido para LISANDRO y se cambia en Usuarios → Sucursales",
+      "Las respuestas del servidor viajan comprimidas: las listas grandes (productos, clientes) pesan hasta 10 veces menos",
+      "Presupuestos muestra la lista apenas llegan los presupuestos; productos, clientes y colecciones terminan de cargar atrás, y al volver a la pantalla no se espera de nuevo",
+      "Productos y Clientes muestran de a tandas con «Mostrar más», para no trabar la pantalla con miles de filas",
+    ],
+  },
+  {
     version: "0.31.0",
     date: "2026-12-29",
     title: "CRM rediseñado y el bot en un solo lugar",
